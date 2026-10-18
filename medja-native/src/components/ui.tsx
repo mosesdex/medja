@@ -86,8 +86,16 @@ export function StatTile({
   const color = tone === "green" ? c.accent : tone === "amber" ? c.amber : c.ink;
   return (
     <View style={[s.card, { flex: 1, padding: 14 }]}>
-      <Text style={{ fontSize: 12, color: c.muted, fontWeight: "600" }}>{label}</Text>
-      <Text style={{ fontSize: 20, fontWeight: "800", marginTop: 4, color }}>{value}</Text>
+      <Text style={{ fontSize: 12, color: c.muted, fontWeight: "600" }} numberOfLines={1}>{label}</Text>
+      {/* Large naira amounts shrink to fit instead of wrapping onto a second line. */}
+      <Text
+        style={{ fontSize: 20, fontWeight: "800", marginTop: 4, color }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+      >
+        {value}
+      </Text>
     </View>
   );
 }
