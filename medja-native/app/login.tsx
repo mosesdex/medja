@@ -10,6 +10,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [stage, setStage] = useState<"email" | "code">("email");
+  const [challenge, setChallenge] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { signIn } = useAuth();
@@ -18,7 +19,7 @@ export default function Login() {
     setLoading(true);
     setError(null);
     try {
-      await requestCode(email.trim());
+      setChallenge(await requestCode(email.trim()));
       setStage("code");
     } catch (e) {
       setError((e as Error).message);
@@ -31,7 +32,7 @@ export default function Login() {
     setLoading(true);
     setError(null);
     try {
-      await signIn(await verifyCode(email.trim(), code.trim()));
+      await signIn(await verifyCode(email.trim(), challenge, code.trim()));
       router.replace("/");
     } catch (e) {
       setError((e as Error).message);

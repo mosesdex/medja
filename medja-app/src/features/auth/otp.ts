@@ -1,5 +1,5 @@
 import "server-only";
-import { randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/dexmail";
 import { hashCode, signSession, type SessionUser } from "@/lib/session";
@@ -18,18 +18,26 @@ export function normalizeEmail(raw: unknown): string {
   return email;
 }
 
+function challengeHash(challenge: string): string {
+  return createHash("sha256").update(challenge).digest("hex");
+}
+
 /**
  * Creates a 6-digit code for the email and sends it through DexMail.
- * `client` is the caller's network address; rate limits and lockouts are
- * scoped to it and enforced atomically in the database (migration 0021).
+ * Returns the challenge ticket: a secret the caller must present with the
+ * code (it is never emailed), so only the requesting device can try codes.
+ * `client` is the caller's network address. Limits are enforced atomically
+ * in the database (migration 0022).
  */
-export async function requestCode(email: string, client: string): Promise<void> {
+export async function requestCode(email: string, client: string): Promise<string> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const codeHash = hashCode(email, code);
+  const challenge = randomBytes(32).toString("base64url");
+  const ticketHash = challengeHash(challenge);
 
   const { data: status, error } = await createServiceClient().rpc("auth_issue_code", {
     p_email: email,
-    p_code_hash: codeHash,
+    p_code_hash: hashCode(email, code),
+    p_challenge_hash: ticketHash,
     p_client: client,
     p_ttl_minutes: CODE_TTL_MIN,
   });
@@ -43,22 +51,27 @@ export async function requestCode(email: string, client: string): Promise<void> 
     to: email,
     subject: `${code} is your Medja sign-in code`,
     html: codeEmail(code),
-    idempotencyKey: `medja-otp-${codeHash.slice(0, 32)}`,
+    idempotencyKey: `medja-otp-${ticketHash.slice(0, 32)}`,
   });
+  return challenge;
 }
 
-/** Checks the code; on success returns the user and a session token. */
+/** Checks the code for this challenge; on success returns the user and a session token. */
 export async function verifyCode(
   email: string,
+  rawChallenge: unknown,
   rawCode: unknown,
   client: string,
 ): Promise<{ user: SessionUser; token: string }> {
   const code = String(rawCode ?? "").replace(/\D/g, "");
   if (code.length !== 6) throw new AuthError("Enter the 6-digit code from your email.");
+  const challenge = String(rawChallenge ?? "");
+  if (!challenge) throw new AuthError("That code has expired or was already used. Request a new one.");
 
   const db = createServiceClient();
   const { data: status, error } = await db.rpc("auth_check_code", {
     p_email: email,
+    p_challenge_hash: challengeHash(challenge),
     p_code_hash: hashCode(email, code),
     p_client: client,
   });
@@ -69,6 +82,8 @@ export async function verifyCode(
       break;
     case "wrong":
       throw new AuthError("That code is not right. Check the email and try again.");
+    case "too_many":
+      throw new AuthError("Too many wrong tries. Request a new code.");
     case "locked":
       throw new AuthError(LOCKED);
     default:

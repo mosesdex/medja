@@ -3,7 +3,7 @@ import { AuthError, normalizeEmail, verifyCode } from "@/features/auth/otp";
 import { SESSION_COOKIE, SESSION_DAYS, clientAddress, crossSiteError } from "@/lib/session";
 
 /**
- * POST { email, code } → signs in.
+ * POST { email, challenge, code } → signs in (challenge comes from request-code).
  * Web: sets the httpOnly session cookie. Phone app: uses `token` from the body.
  */
 export async function POST(request: Request) {
@@ -13,6 +13,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { user, token } = await verifyCode(
       normalizeEmail(body.email),
+      body.challenge,
       body.code,
       clientAddress(request),
     );

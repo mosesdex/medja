@@ -65,13 +65,17 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-/** Emails a 6-digit sign-in code (sent by DexMail). */
-export async function requestCode(email: string): Promise<void> {
-  await post("/api/auth/request-code", { email });
+/**
+ * Emails a 6-digit sign-in code (sent by DexMail). Returns the challenge
+ * ticket that must be sent back with the code; only this device has it.
+ */
+export async function requestCode(email: string): Promise<string> {
+  const { challenge } = await post<{ challenge: string }>("/api/auth/request-code", { email });
+  return challenge;
 }
 
-/** Checks the code and returns the new session. */
-export async function verifyCode(email: string, code: string): Promise<Session> {
-  const { token, user } = await post<Session>("/api/auth/verify-code", { email, code });
+/** Checks the code for this challenge and returns the new session. */
+export async function verifyCode(email: string, challenge: string, code: string): Promise<Session> {
+  const { token, user } = await post<Session>("/api/auth/verify-code", { email, challenge, code });
   return { token, user };
 }

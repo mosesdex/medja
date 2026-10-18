@@ -2,43 +2,47 @@
 
 import { useState } from "react";
 
-async function post(path: string, body: unknown): Promise<string | null> {
+type Result = { error: string; data?: undefined } | { error?: undefined; data: Record<string, unknown> };
+
+async function post(path: string, body: unknown): Promise<Result> {
   try {
     const res = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (res.ok) return null;
     const data = await res.json().catch(() => ({}));
-    return data.error ?? "Something went wrong. Try again.";
+    if (res.ok) return { data };
+    return { error: data.error ?? "Something went wrong. Try again." };
   } catch {
-    return "Can't reach Medja. Check your connection and try again.";
+    return { error: "Can't reach Medja. Check your connection and try again." };
   }
 }
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  // Secret ticket from request-code; only this browser can try codes with it.
+  const [challenge, setChallenge] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const sent = challenge !== null;
 
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const err = await post("/api/auth/request-code", { email });
+    const r = await post("/api/auth/request-code", { email });
     setLoading(false);
-    if (err) setError(err);
-    else setSent(true);
+    if (r.data) setChallenge(String(r.data.challenge));
+    else setError(r.error);
   }
 
   async function verify(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const err = await post("/api/auth/verify-code", { email, code });
+    const { error: err } = await post("/api/auth/verify-code", { email, challenge, code });
     if (err) {
       setLoading(false);
       setError(err);
@@ -90,7 +94,7 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => {
-              setSent(false);
+              setChallenge(null);
               setCode("");
               setError(null);
             }}
