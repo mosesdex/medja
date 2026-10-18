@@ -3,7 +3,8 @@ export const c = {
   primary: "#2563EB",
   primaryDark: "#1D4ED8",
   primarySoft: "#EFF6FF",
-  accent: "#059669",
+  // accent/amber are dark enough for small text on white (≥4.5:1).
+  accent: "#047857",
   accentSoft: "#ECFDF5",
   ink: "#0F172A",
   muted: "#64748B",
@@ -12,7 +13,7 @@ export const c = {
   bg: "#F8FAFC",
   card: "#FFFFFF",
   danger: "#DC2626",
-  amber: "#D97706",
+  amber: "#B45309",
   amberSoft: "#FFFBEB",
   white: "#FFFFFF",
 };
