@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
-import { getMember } from "@/lib/auth";
+import { getMember, getUser } from "@/lib/auth";
 import { seedDemoData } from "./seed";
 
 /**
@@ -11,11 +11,9 @@ import { seedDemoData } from "./seed";
  * (optionally) load sample data, then land on the dashboard.
  */
 export async function completeOnboarding(formData: FormData) {
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) redirect("/login");
+  const supabase = await createServerClient();
 
   const name = String(formData.get("name") ?? "").trim();
   const ownerName = String(formData.get("owner_name") ?? "").trim();

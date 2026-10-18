@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { clearSession, loadSession, saveSession, type Session } from "./session";
 
 export type Role = "owner" | "supervisor" | "accountant" | "cleaner";
 export interface Member {
@@ -14,6 +14,7 @@ interface AuthState {
   loading: boolean;
   session: Session | null;
   member: Member | null;
+  signIn: (s: Session) => Promise<void>;
   refreshMember: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -22,6 +23,7 @@ const Ctx = createContext<AuthState>({
   loading: true,
   session: null,
   member: null,
+  signIn: async () => {},
   refreshMember: async () => {},
   signOut: async () => {},
 });
@@ -50,16 +52,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      setSession(data.session);
-      await loadMember(data.session);
-      setLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_e, s) => {
+    loadSession().then(async (s) => {
       setSession(s);
       await loadMember(s);
+      setLoading(false);
     });
-    return () => sub.subscription.unsubscribe();
   }, []);
 
   return (
@@ -68,9 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         session,
         member,
+        signIn: async (s) => {
+          await saveSession(s);
+          await loadMember(s);
+          setSession(s);
+        },
         refreshMember: () => loadMember(session),
         signOut: async () => {
-          await supabase.auth.signOut();
+          await clearSession();
+          setMember(null);
+          setSession(null);
         },
       }}
     >

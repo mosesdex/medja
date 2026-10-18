@@ -2,14 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
-import { getMember } from "@/lib/auth";
+import { getMember, getUser } from "@/lib/auth";
 
 async function currentStaffId(companyId: string): Promise<string | null> {
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) return null;
+  const supabase = await createServerClient();
   const { data } = await supabase
     .from("staff_profiles")
     .select("id")

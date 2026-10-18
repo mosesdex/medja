@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { router } from "expo-router";
-import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/auth";
+import { requestCode, verifyCode } from "@/lib/session";
 import { c } from "@/lib/theme";
 import { Card, Btn, Field } from "@/components/ui";
 
@@ -11,30 +12,31 @@ export default function Login() {
   const [stage, setStage] = useState<"email" | "code">("email");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { signIn } = useAuth();
 
   async function sendCode() {
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { shouldCreateUser: true },
-    });
-    setLoading(false);
-    if (error) setError(error.message);
-    else setStage("code");
+    try {
+      await requestCode(email.trim());
+      setStage("code");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function verify() {
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: code.trim(),
-      type: "email",
-    });
-    setLoading(false);
-    if (error) setError(error.message);
-    else router.replace("/");
+    try {
+      await signIn(await verifyCode(email.trim(), code.trim()));
+      router.replace("/");
+    } catch (e) {
+      setError((e as Error).message);
+      setLoading(false);
+    }
   }
 
   return (
@@ -54,9 +56,11 @@ export default function Login() {
             <Field
               label="Email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(t) => setEmail(t.replace(/\s/g, ""))}
               placeholder="you@company.com"
               autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
               keyboardType="email-address"
               autoComplete="email"
             />

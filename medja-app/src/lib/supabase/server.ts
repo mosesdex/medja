@@ -1,46 +1,27 @@
-import { createServerClient as createSSRClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { createClient } from "@supabase/supabase-js";
+import { currentToken } from "@/lib/session";
 
 // NOTE: the client is intentionally schema-permissive during bootstrapping.
 // The intended schema lives in src/types/database.ts and supabase/migrations/.
-// After linking a Supabase project, `npm run gen:types` restores full typing.
 
-/** Supabase client for Server Components, Server Actions and Route Handlers. */
+/**
+ * Database client for Server Components, Server Actions and Route Handlers.
+ * Sends the caller's Medja session token, so RLS sees auth.uid() = their user id.
+ */
 export async function createServerClient() {
-  const cookieStore = await cookies();
-  return createSSRClient(
+  const token = await currentToken();
+  return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(
-          cookiesToSet: {
-            name: string;
-            value: string;
-            options?: Parameters<typeof cookieStore.set>[2];
-          }[],
-        ) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
-            );
-          } catch {
-            // called from a Server Component — safe to ignore; middleware refreshes
-          }
-        },
-      },
-    },
+    { accessToken: async () => token },
   );
 }
 
-/** Service-role client for trusted server-only work (webhooks, cron). Bypasses RLS. */
+/** Service-role client for trusted server-only work (sign-in, webhooks, cron). Bypasses RLS. */
 export function createServiceClient() {
-  return createSSRClient(
+  return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => [], setAll: () => {} } },
+    { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }

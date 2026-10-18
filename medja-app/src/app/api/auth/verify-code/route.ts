@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { AuthError, normalizeEmail, verifyCode } from "@/features/auth/otp";
+import { SESSION_COOKIE, SESSION_DAYS } from "@/lib/session";
+
+/**
+ * POST { email, code } → signs in.
+ * Web: sets the httpOnly session cookie. Phone app: uses `token` from the body.
+ */
+export async function POST(request: Request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const { user, token } = await verifyCode(normalizeEmail(body.email), body.code);
+    const res = NextResponse.json({ ok: true, user, token });
+    res.cookies.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_DAYS * 24 * 60 * 60,
+    });
+    return res;
+  } catch (e) {
+    if (e instanceof AuthError) {
+      return NextResponse.json({ error: e.message }, { status: 400 });
+    }
+    console.error("[auth] verify-code failed", e);
+    return NextResponse.json(
+      { error: "Couldn't sign you in right now. Try again in a minute." },
+      { status: 500 },
+    );
+  }
+}

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/session";
 
 export type Role = "owner" | "supervisor" | "accountant" | "cleaner";
 
@@ -10,13 +11,9 @@ export interface Member {
   name: string;
 }
 
-/** Returns the current auth user or null. */
+/** Returns the signed-in user ({ id, email }) or null. */
 export async function getUser() {
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
+  return currentUser();
 }
 
 /** Redirects to /login if not authenticated; returns the user otherwise. */
@@ -31,12 +28,10 @@ export async function requireUser() {
  * authenticated user has not yet created/joined a company.
  */
 export async function getMember(): Promise<Member | null> {
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   if (!user) return null;
 
+  const supabase = await createServerClient();
   const { data } = await supabase
     .from("members")
     .select("user_id, company_id, role, name")
