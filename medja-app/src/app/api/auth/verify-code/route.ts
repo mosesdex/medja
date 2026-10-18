@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, normalizeEmail, verifyCode } from "@/features/auth/otp";
-import { SESSION_COOKIE, SESSION_DAYS, crossSiteError } from "@/lib/session";
+import { SESSION_COOKIE, SESSION_DAYS, clientAddress, crossSiteError } from "@/lib/session";
 
 /**
  * POST { email, code } → signs in.
@@ -11,7 +11,11 @@ export async function POST(request: Request) {
   if (refused) return NextResponse.json({ error: refused }, { status: 403 });
   try {
     const body = await request.json().catch(() => ({}));
-    const { user, token } = await verifyCode(normalizeEmail(body.email), body.code);
+    const { user, token } = await verifyCode(
+      normalizeEmail(body.email),
+      body.code,
+      clientAddress(request),
+    );
     const res = NextResponse.json({ ok: true, user, token });
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,

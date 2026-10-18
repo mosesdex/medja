@@ -78,6 +78,17 @@ export function crossSiteError(request: Request): string | null {
   return null;
 }
 
+/**
+ * The caller's network address, used to scope sign-in lockouts.
+ * Takes the LAST X-Forwarded-For entry: the one our reverse proxy appends,
+ * which a client cannot forge (earlier entries are client-supplied).
+ */
+export function clientAddress(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const last = forwarded?.split(",").map((s) => s.trim()).filter(Boolean).pop();
+  return last || request.headers.get("x-real-ip") || "direct";
+}
+
 /** Keyed hash of a sign-in code, so the database never holds the code itself. */
 export function hashCode(email: string, code: string): string {
   return createHmac("sha256", process.env.AUTH_JWT_SECRET ?? "")

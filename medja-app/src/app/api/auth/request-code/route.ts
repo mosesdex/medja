@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, normalizeEmail, requestCode } from "@/features/auth/otp";
-import { crossSiteError } from "@/lib/session";
+import { clientAddress, crossSiteError } from "@/lib/session";
 
 /** POST { email } → emails a 6-digit sign-in code. */
 export async function POST(request: Request) {
@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   if (refused) return NextResponse.json({ error: refused }, { status: 403 });
   try {
     const body = await request.json().catch(() => ({}));
-    await requestCode(normalizeEmail(body.email));
+    await requestCode(normalizeEmail(body.email), clientAddress(request));
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof AuthError) {

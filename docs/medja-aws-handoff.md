@@ -15,12 +15,13 @@ Date: 2026-10-18. Owner: Dex. Rule: **everything runs on Dex's own AWS account. 
 ## What to stand up on AWS
 
 1. **Database + API (self-hosted Supabase, open source)**: Postgres, PostgREST, Storage API (+ Kong gateway). Docker compose from github.com/supabase/supabase `docker/` is fine. GoTrue, Realtime, Studio and Edge Functions are optional.
-   - Apply every file in `medja-app/supabase/migrations/` in order (0001 → 0019).
+   - Apply every file in `medja-app/supabase/migrations/` in order (0001 → 0021).
    - Storage buckets used by the apps: `job-photos`, `staff-docs` (policies are in `0018_storage_policies.sql`).
    - The stack's JWT secret = Medja's `AUTH_JWT_SECRET` (same value, kept secret).
 2. **Medja web server**: run `medja-app` (`npm ci && npm run build && npm start`, Node 22) behind HTTPS.
 3. **DexMail + DEXMTA**: deploy from `~/Enterprise Mail System (PMTA)` (needs outbound port 25, clean IP + reverse DNS, SPF/DKIM/DMARC for the sending domain). In DexMail create an API key with the **sender** role for Medja.
-4. **Per-IP rate limit** at the reverse proxy (nginx/Caddy/ALB+WAF) on `POST /api/auth/request-code` and `/api/auth/verify-code`, e.g. 10 requests/minute per IP. The app already limits per email (atomic, migration 0020); per-IP needs the proxy.
+4. **Per-IP rate limit** at the reverse proxy (nginx/Caddy/ALB+WAF) on `POST /api/auth/request-code` and `/api/auth/verify-code`, e.g. 10 requests/minute per IP. The app already limits per email and per network (atomic, migrations 0020–0021).
+   - **Required:** the proxy must **append** the real client IP to `X-Forwarded-For` (nginx `proxy_add_x_forwarded_for`, Caddy/ALB do this by default) and the Medja server must not be reachable except through it. The app trusts only the last entry, and scopes sign-in lockouts to it.
 5. **HTTPS hostnames** (suggested): `app.<domain>` (Medja web + sign-in API), `db.<domain>` (database API), `mail.<domain>` (DexMail).
 
 ## Environment values
