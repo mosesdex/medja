@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { AuthError, normalizeEmail, verifyCode } from "@/features/auth/otp";
-import { SESSION_COOKIE, SESSION_DAYS } from "@/lib/session";
+import { SESSION_COOKIE, SESSION_DAYS, crossSiteError } from "@/lib/session";
 
 /**
  * POST { email, code } → signs in.
  * Web: sets the httpOnly session cookie. Phone app: uses `token` from the body.
  */
 export async function POST(request: Request) {
+  const refused = crossSiteError(request);
+  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
   try {
     const body = await request.json().catch(() => ({}));
     const { user, token } = await verifyCode(normalizeEmail(body.email), body.code);

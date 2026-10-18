@@ -1,17 +1,21 @@
 import "server-only";
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/dexmail";
 import { hashCode, signSession, type SessionUser } from "@/lib/session";
 
 const CODE_TTL_MIN = 10;
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 5; // wrong guesses per code
 const MAX_CODES_PER_WINDOW = 5;
 const WINDOW_MIN = 15;
+const MAX_FAILURES = 10; // wrong guesses per email, across all codes
+const LOCKOUT_MIN = 60;
 
 export class AuthError extends Error {}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const LOCKED = "Too many wrong codes for this email. Try again in an hour.";
 
 export function normalizeEmail(raw: unknown): string {
   const email = String(raw ?? "").trim().toLowerCase();
@@ -21,35 +25,31 @@ export function normalizeEmail(raw: unknown): string {
 
 /** Creates a 6-digit code for the email and sends it through DexMail. */
 export async function requestCode(email: string): Promise<void> {
-  const db = createServiceClient();
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const codeHash = hashCode(email, code);
 
-  const since = new Date(Date.now() - WINDOW_MIN * 60_000).toISOString();
-  const { count } = await db
-    .from("auth_codes")
-    .select("id", { count: "exact", head: true })
-    .eq("email", email)
-    .gte("created_at", since);
-  if ((count ?? 0) >= MAX_CODES_PER_WINDOW) {
+  // Rate limit, lockout and "only the newest code is valid" are enforced
+  // atomically in the database (migration 0020).
+  const { data: status, error } = await createServiceClient().rpc("auth_issue_code", {
+    p_email: email,
+    p_code_hash: codeHash,
+    p_ttl_minutes: CODE_TTL_MIN,
+    p_max_per_window: MAX_CODES_PER_WINDOW,
+    p_window_minutes: WINDOW_MIN,
+    p_max_failures: MAX_FAILURES,
+    p_lockout_minutes: LOCKOUT_MIN,
+  });
+  if (error) throw new Error(`Could not store sign-in code: ${error.message}`);
+  if (status === "locked") throw new AuthError(LOCKED);
+  if (status === "rate_limited") {
     throw new AuthError("Too many codes requested. Wait a few minutes and try again.");
   }
-
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const { data: row, error } = await db
-    .from("auth_codes")
-    .insert({
-      email,
-      code_hash: hashCode(email, code),
-      expires_at: new Date(Date.now() + CODE_TTL_MIN * 60_000).toISOString(),
-    })
-    .select("id")
-    .single();
-  if (error) throw new Error(`Could not store sign-in code: ${error.message}`);
 
   await sendEmail({
     to: email,
     subject: `${code} is your Medja sign-in code`,
     html: codeEmail(code),
-    idempotencyKey: `medja-otp-${(row as { id: string }).id}`,
+    idempotencyKey: `medja-otp-${codeHash.slice(0, 32)}`,
   });
 }
 
@@ -62,47 +62,36 @@ export async function verifyCode(
   if (code.length !== 6) throw new AuthError("Enter the 6-digit code from your email.");
 
   const db = createServiceClient();
-  const { data } = await db
-    .from("auth_codes")
-    .select("id, code_hash, attempts, expires_at")
-    .eq("email", email)
-    .is("consumed_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const row = data as
-    | { id: string; code_hash: string; attempts: number; expires_at: string }
-    | null;
+  const { data: status, error } = await db.rpc("auth_check_code", {
+    p_email: email,
+    p_code_hash: hashCode(email, code),
+    p_max_attempts: MAX_ATTEMPTS,
+    p_max_failures: MAX_FAILURES,
+    p_lockout_minutes: LOCKOUT_MIN,
+  });
+  if (error) throw new Error(`Could not check sign-in code: ${error.message}`);
 
-  if (!row || new Date(row.expires_at) < new Date()) {
-    throw new AuthError("That code has expired or was already used. Request a new one.");
-  }
-  if (row.attempts >= MAX_ATTEMPTS) {
-    throw new AuthError("Too many wrong tries. Request a new code.");
-  }
-
-  const expected = Buffer.from(row.code_hash, "hex");
-  const given = Buffer.from(hashCode(email, code), "hex");
-  if (!timingSafeEqual(expected, given)) {
-    await db.from("auth_codes").update({ attempts: row.attempts + 1 }).eq("id", row.id);
-    throw new AuthError("That code is not right. Check the email and try again.");
+  switch (status) {
+    case "ok":
+      break;
+    case "wrong":
+      throw new AuthError("That code is not right. Check the email and try again.");
+    case "too_many":
+      throw new AuthError("Too many wrong tries. Request a new code.");
+    case "locked":
+      throw new AuthError(LOCKED);
+    default:
+      throw new AuthError("That code has expired or was already used. Request a new one.");
   }
 
-  // Single use: only the request that flips consumed_at wins.
-  const { data: consumed } = await db
-    .from("auth_codes")
-    .update({ consumed_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .is("consumed_at", null)
-    .select("id");
-  if (!consumed?.length) throw new AuthError("That code was already used. Request a new one.");
-
-  const { data: userRow, error } = await db
+  const { data: userRow, error: userError } = await db
     .from("app_users")
     .upsert({ email, last_login_at: new Date().toISOString() }, { onConflict: "email" })
     .select("id, email")
     .single();
-  if (error || !userRow) throw new Error(`Could not sign in: ${error?.message ?? "no user"}`);
+  if (userError || !userRow) {
+    throw new Error(`Could not sign in: ${userError?.message ?? "no user"}`);
+  }
 
   const user = userRow as SessionUser;
   return { user, token: await signSession(user) };

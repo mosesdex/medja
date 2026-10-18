@@ -57,6 +57,27 @@ export async function currentUser(): Promise<SessionUser | null> {
   return token ? verifySession(token) : null;
 }
 
+/**
+ * Rejects sign-in requests that another website could forge (login CSRF):
+ * the body must be JSON, and a browser request must come from this origin.
+ * The phone app sends neither Origin nor Sec-Fetch-Site, so it passes.
+ * Returns an error message, or null when the request is allowed.
+ */
+export function crossSiteError(request: Request): string | null {
+  if (!request.headers.get("content-type")?.includes("application/json")) {
+    return "Expected a JSON request.";
+  }
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return "Cross-site request refused.";
+  const origin = request.headers.get("origin");
+  if (origin) {
+    const allowed = new Set([new URL(request.url).origin]);
+    if (process.env.NEXT_PUBLIC_APP_URL) allowed.add(new URL(process.env.NEXT_PUBLIC_APP_URL).origin);
+    if (!allowed.has(origin)) return "Cross-site request refused.";
+  }
+  return null;
+}
+
 /** Keyed hash of a sign-in code, so the database never holds the code itself. */
 export function hashCode(email: string, code: string): string {
   return createHmac("sha256", process.env.AUTH_JWT_SECRET ?? "")
