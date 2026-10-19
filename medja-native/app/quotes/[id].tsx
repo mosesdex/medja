@@ -1,84 +1,110 @@
-import { useCallback, useState } from "react";
-import { View, Text, ScrollView, Linking, StyleSheet } from "react-native";
-import { useLocalSearchParams, useFocusEffect, router } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useState } from "react";
+import { Text, Linking, StyleSheet } from "react-native";
+import { Stack, useLocalSearchParams, router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { c } from "@/lib/theme";
-import { Card, Badge, Money, Btn } from "@/components/ui";
+import { useLoad, must, friendly } from "@/lib/useLoad";
+import { c, labelFor } from "@/lib/theme";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
+import { Button, DataState, DetailRow, FormSection, Screen, statusColor, confirm, showError, useToast } from "@/components/ui";
 
-interface Quote { id: string; total_kobo: number; status: string; client_id: string; clients: { name: string; phone: string | null } | null }
+interface Quote { id: string; total_kobo: number; status: string; client_id: string; created_at: string; clients: { name: string; phone: string | null } | null }
 interface Line { label: string; amount_kobo: number }
 
 export default function QuoteDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { member } = useAuth();
-  const [q, setQ] = useState<Quote | null>(null);
-  const [lines, setLines] = useState<Line[]>([]);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const { data } = await supabase.from("quotes").select("id, total_kobo, status, client_id, clients(name, phone)").eq("id", id).maybeSingle();
-    setQ(data as unknown as Quote);
-    const { data: l } = await supabase.from("quote_lines").select("label, amount_kobo").eq("quote_id", id);
-    setLines((l as unknown as Line[]) ?? []);
-  }, [id]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  const state = useLoad(async () => {
+    const [q, l] = await Promise.all([
+      supabase.from("quotes").select("id, total_kobo, status, client_id, created_at, clients(name, phone)").eq("id", id).maybeSingle(),
+      supabase.from("quote_lines").select("label, amount_kobo").eq("quote_id", id),
+    ]);
+    const quote = must(q, "this quote") as unknown as Quote | null;
+    if (!quote) throw new Error("This quote was deleted or you don't have access to it.");
+    return { quote, lines: (must(l, "quote lines") ?? []) as Line[] };
+  });
 
-  if (!q) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} />;
+  if (!state.data) {
+    return (
+      <>
+        <Stack.Screen options={{ title: "Quote" }} />
+        <Screen><DataState state={state} rows={4}>{() => null}</DataState></Screen>
+      </>
+    );
+  }
+
+  const { quote: q, lines } = state.data;
   const client = q.clients;
-  const wa = client?.phone ? waLink(client.phone, `Hello ${client.name}, here is your cleaning quote:\n${lines.map((l) => `• ${l.label}: ${formatNaira(l.amount_kobo)}`).join("\n")}\n\nTotal: ${formatNaira(q.total_kobo)}. Reply to book.`) : null;
+  const invoiced = q.status === "invoiced";
+  const wa = client?.phone
+    ? waLink(client.phone, `Hello ${client.name}, here is your cleaning quote:\n${lines.map((l) => `• ${l.label}: ${formatNaira(l.amount_kobo)}`).join("\n")}\n\nTotal: ${formatNaira(q.total_kobo)}. Reply to book.`)
+    : null;
 
   async function convert() {
+    const ok = await confirm({
+      title: "Turn this quote into an invoice?",
+      message: `${client?.name ?? "The client"} will owe ${formatNaira(q.total_kobo)}. You can send it from the invoice.`,
+      confirmLabel: "Create invoice",
+    });
+    if (!ok) return;
     setBusy(true);
-    const { data: number } = await supabase.rpc("next_invoice_number", { p_company: member!.companyId });
-    const { data: inv } = await supabase.from("invoices").insert({
-      company_id: member!.companyId, client_id: q!.client_id, number: number ?? "INV-0001",
-      subtotal_kobo: q!.total_kobo, vat_kobo: 0, deposit_kobo: 0, total_kobo: q!.total_kobo, status: "balance_due",
-    }).select("id").single();
-    const iid = (inv as { id: string }).id;
-    await supabase.from("invoice_lines").insert(lines.map((l) => ({ company_id: member!.companyId, invoice_id: iid, label: l.label, amount_kobo: l.amount_kobo })));
-    await supabase.from("quotes").update({ status: "invoiced" }).eq("id", id);
-    setBusy(false);
-    router.replace(`/invoices/${iid}`);
+    try {
+      const num = await supabase.rpc("next_invoice_number", { p_company: member!.companyId });
+      if (num.error || !num.data) throw new Error(friendly(num.error?.message ?? "Couldn't number the invoice."));
+      const inv = await supabase.from("invoices").insert({
+        company_id: member!.companyId, client_id: q.client_id, number: num.data,
+        subtotal_kobo: q.total_kobo, vat_kobo: 0, deposit_kobo: 0, total_kobo: q.total_kobo, status: "balance_due",
+      }).select("id").single();
+      if (inv.error || !inv.data) throw new Error(friendly(inv.error?.message ?? "The invoice wasn't created."));
+      const iid = (inv.data as { id: string }).id;
+      const ln = await supabase.from("invoice_lines").insert(
+        lines.map((l) => ({ company_id: member!.companyId, invoice_id: iid, label: l.label, amount_kobo: l.amount_kobo })),
+      );
+      if (ln.error) throw new Error(`Invoice created but its lines didn't save: ${friendly(ln.error.message)}`);
+      await supabase.from("quotes").update({ status: "invoiced" }).eq("id", id);
+      toast(`Invoice ${num.data} created`);
+      router.replace(`/invoices/${iid}`);
+    } catch (e) {
+      showError("Couldn't create the invoice", (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={["top"]}>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <View style={st.head}>
-          <Text onPress={() => router.back()} style={st.back}>←</Text>
-          <Text style={st.title}>Quote</Text>
-          <Badge value={q.status} />
-        </View>
-        <Card>
-          <Text style={st.client}>{client?.name}</Text>
-          <View style={{ marginTop: 8 }}>
-            {lines.map((l, i) => (
-              <View key={i} style={st.row}>
-                <Text style={{ color: c.muted, fontSize: 13 }}>{l.label}</Text>
-                <Money kobo={l.amount_kobo} />
-              </View>
-            ))}
-            <View style={[st.row, { borderTopWidth: 1, borderTopColor: c.line }]}>
-              <Text style={{ fontWeight: "800", color: c.ink }}>Total</Text>
-              <Money kobo={q.total_kobo} />
-            </View>
-          </View>
-        </Card>
-        {wa ? <View style={{ marginTop: 12 }}><Btn title="Send quote via WhatsApp" kind="outline" onPress={() => Linking.openURL(wa)} /></View> : null}
-        {q.status !== "invoiced" ? <View style={{ marginTop: 8 }}><Btn title="Convert to invoice" kind="primary" onPress={convert} loading={busy} /></View> : null}
-      </ScrollView>
-    </SafeAreaView>
+    <>
+      <Stack.Screen options={{ title: `Quote for ${client?.name ?? "client"}` }} />
+      <Screen
+        refreshing={state.refreshing}
+        onRefresh={state.refresh}
+        footer={
+          <>
+            {wa ? <Button title="Send quote on WhatsApp" variant="secondary" icon={{ ios: "message.fill", android: "chat", web: "chat" }} onPress={() => Linking.openURL(wa)} /> : null}
+            {!invoiced ? <Button title="Turn into invoice" icon={{ ios: "doc.text.fill", android: "receipt_long", web: "receipt_long" }} loading={busy} onPress={convert} /> : null}
+          </>
+        }
+      >
+        <Text style={st.client}>{client?.name ?? "Client"}</Text>
+        <Text style={[st.status, { color: statusColor(q.status) }]}>
+          {labelFor(q.status)} · {new Date(q.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}
+        </Text>
+        <Text style={st.total} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatNaira(q.total_kobo)}</Text>
+
+        <FormSection title="Breakdown">
+          {lines.map((l, i) => <DetailRow key={i} label={l.label} value={formatNaira(l.amount_kobo)} />)}
+          <DetailRow label="Total" value={formatNaira(q.total_kobo)} bold last />
+        </FormSection>
+      </Screen>
+    </>
   );
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
-  back: { fontSize: 24, color: c.ink, width: 30 },
-  title: { flex: 1, fontSize: 18, fontWeight: "800", color: c.ink },
-  client: { fontSize: 16, fontWeight: "700", color: c.ink },
-  row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 },
+  client: { fontSize: 17, fontWeight: "700", color: c.ink },
+  status: { fontSize: 15, fontWeight: "800", marginTop: 12 },
+  total: { fontSize: 40, fontWeight: "800", color: c.ink, letterSpacing: -0.8, fontVariant: ["tabular-nums"], marginTop: 2, marginBottom: 20 },
 });
