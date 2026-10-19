@@ -1,90 +1,133 @@
-import { useCallback, useState } from "react";
-import { View, Text, ScrollView, Linking, StyleSheet } from "react-native";
-import { useFocusEffect, router } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View, Text, Linking, Pressable, StyleSheet } from "react-native";
+import { Stack, router } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { supabase } from "@/lib/supabase";
+import { useLoad, must } from "@/lib/useLoad";
 import { c } from "@/lib/theme";
-import { Card, Badge, StatTile, Muted } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
-import { agingBucket, AGING_LABELS, type AgingBucket } from "@/features/invoices/aging";
 import { balanceKobo } from "@/features/invoices/balance";
+import { agingBucket, AGING_LABELS, type AgingBucket } from "@/features/invoices/aging";
+import { DataState, EmptyState, GroupRow, Screen, SectionLabel } from "@/components/ui";
 
 const ORDER: AgingBucket[] = ["60+", "31-60", "1-30", "current"];
+const TONE: Record<AgingBucket, string> = { "60+": c.danger, "31-60": c.danger, "1-30": c.amber, current: c.muted };
 
 interface Row { id: string; number: string; clientName: string; phone: string | null; balance: number; bucket: AgingBucket }
 
 export default function Receivables() {
-  const [rows, setRows] = useState<Row[]>([]);
-
-  const load = useCallback(async () => {
-    const { data } = await supabase
-      .from("invoices")
-      .select("id, number, total_kobo, deposit_kobo, due_at, clients(name, phone), payments(amount_kobo, status)")
-      .neq("status", "paid")
-      .order("due_at", { ascending: true });
-    const now = new Date();
-    setRows(((data ?? []) as unknown as {
+  const state = useLoad(async () => {
+    const data = must(
+      await supabase
+        .from("invoices")
+        .select("id, number, total_kobo, deposit_kobo, due_at, clients(name, phone), payments(amount_kobo, status)")
+        .neq("status", "paid")
+        .order("due_at", { ascending: true }),
+      "unpaid invoices",
+    ) as unknown as {
       id: string; number: string; total_kobo: number; deposit_kobo: number; due_at: string | null;
       clients: { name: string; phone: string | null } | null;
       payments: { amount_kobo: number; status: string }[] | null;
-    }[]).map((i) => ({
-      id: i.id, number: i.number,
-      clientName: i.clients?.name ?? "Client", phone: i.clients?.phone ?? null,
-      balance: balanceKobo(i), bucket: agingBucket(i.due_at, now),
-    })));
-  }, []);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  const byBucket: Record<string, number> = { current: 0, "1-30": 0, "31-60": 0, "60+": 0 };
-  for (const r of rows) byBucket[r.bucket] += r.balance;
-  const total = rows.reduce((s, r) => s + r.balance, 0);
-  const overdue = total - byBucket.current;
+    }[];
+    const now = new Date();
+    return (data ?? [])
+      .map((i): Row => ({
+        id: i.id, number: i.number,
+        clientName: i.clients?.name ?? "Client", phone: i.clients?.phone ?? null,
+        balance: balanceKobo(i), bucket: agingBucket(i.due_at, now),
+      }))
+      .filter((r) => r.balance > 0);
+  });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={["top"]}>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <View style={st.head}>
-          <Text onPress={() => router.back()} style={st.back}>←</Text>
-          <Text style={st.title}>Receivables</Text>
-        </View>
+    <>
+      <Stack.Screen options={{ title: "Receivables" }} />
+      <Screen refreshing={state.refreshing} onRefresh={state.refresh}>
+        <DataState state={state} rows={5}>
+          {(rows) => {
+            if (rows.length === 0) {
+              return (
+                <EmptyState
+                  icon={{ ios: "checkmark.seal.fill", android: "verified", web: "verified" }}
+                  title="Nobody owes you"
+                  text="Every invoice is paid. Unpaid invoices appear here, oldest debt first."
+                />
+              );
+            }
+            const sum: Record<AgingBucket, number> = { current: 0, "1-30": 0, "31-60": 0, "60+": 0 };
+            for (const r of rows) sum[r.bucket] += r.balance;
+            const total = rows.reduce((s, r) => s + r.balance, 0);
+            const overdue = total - sum.current;
+            return (
+              <>
+                <Text style={st.label}>Owed to you</Text>
+                <Text style={st.total} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatNaira(total)}</Text>
+                <Text style={st.sub}>
+                  {overdue > 0 ? `${formatNaira(overdue)} is overdue` : "Nothing overdue yet"} · {rows.length} invoice{rows.length === 1 ? "" : "s"}
+                </Text>
 
-        <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
-          <StatTile label="Outstanding" value={formatNaira(total)} tone="amber" />
-          <StatTile label="Overdue" value={formatNaira(overdue)} tone={overdue > 0 ? "amber" : "default"} />
-          <StatTile label="60+ days" value={formatNaira(byBucket["60+"])} tone={byBucket["60+"] > 0 ? "amber" : "default"} />
-        </View>
+                {/* Age bar: how much of what's owed is how late. */}
+                <View style={st.bar} accessibilityLabel={ORDER.filter((b) => sum[b] > 0).map((b) => `${AGING_LABELS[b]}: ${formatNaira(sum[b])}`).join(", ")}>
+                  {ORDER.filter((b) => sum[b] > 0).map((b) => (
+                    <View key={b} style={{ flex: sum[b], backgroundColor: TONE[b], opacity: b === "31-60" ? 0.7 : 1 }} />
+                  ))}
+                </View>
 
-        {rows.length === 0 ? (
-          <Card><Muted>Nothing outstanding. 🎉</Muted></Card>
-        ) : (
-          ORDER.filter((b) => rows.some((r) => r.bucket === b)).map((bucket) => (
-            <View key={bucket} style={{ marginBottom: 14 }}>
-              <Text style={st.section}>{AGING_LABELS[bucket]} · {formatNaira(byBucket[bucket])}</Text>
-              {rows.filter((r) => r.bucket === bucket).map((r) => {
-                const wa = r.phone ? waLink(r.phone, `Hello ${r.clientName}, a reminder that invoice ${r.number} (${formatNaira(r.balance)}) is outstanding. Pay by card, transfer or USSD. Thank you.`) : null;
-                return (
-                  <Card key={r.id} style={{ marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontWeight: "700", color: c.ink }}>{r.clientName}</Text>
-                      <Muted>{r.number} · {formatNaira(r.balance)}</Muted>
+                {ORDER.filter((b) => rows.some((r) => r.bucket === b)).map((b) => {
+                  const group = rows.filter((r) => r.bucket === b);
+                  return (
+                    <View key={b}>
+                      <SectionLabel title={b === "current" ? "Not yet due" : `${AGING_LABELS[b]} late`} detail={formatNaira(sum[b])} />
+                      {group.map((r, idx) => {
+                        const wa = r.phone
+                          ? waLink(r.phone, `Hello ${r.clientName}, a reminder that invoice ${r.number} has ${formatNaira(r.balance)} outstanding. Thank you.`)
+                          : null;
+                        return (
+                          <GroupRow
+                            key={r.id}
+                            first={idx === 0}
+                            last={idx === group.length - 1}
+                            onPress={() => router.push(`/invoices/${r.id}`)}
+                            accessibilityLabel={`${r.clientName}, ${r.number}, ${formatNaira(r.balance)} owed`}
+                          >
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={st.name} numberOfLines={1}>{r.clientName}</Text>
+                              <Text style={st.meta}>{r.number}</Text>
+                            </View>
+                            <Text style={[st.amount, { color: TONE[b] === c.muted ? c.ink : TONE[b] }]}>{formatNaira(r.balance)}</Text>
+                            {wa ? (
+                              <Pressable
+                                onPress={() => Linking.openURL(wa)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Remind ${r.clientName} on WhatsApp`}
+                                hitSlop={6}
+                                style={({ pressed }) => [st.remind, pressed && { backgroundColor: c.primarySoft }]}
+                              >
+                                <SymbolView name={{ ios: "bell.fill", android: "notifications", web: "notifications" }} tintColor={c.primary} size={16} />
+                              </Pressable>
+                            ) : null}
+                          </GroupRow>
+                        );
+                      })}
                     </View>
-                    {bucket !== "current" ? <Badge value="overdue" /> : null}
-                    {wa ? <Text onPress={() => Linking.openURL(wa)} style={{ color: c.primary, fontWeight: "700" }}>Remind</Text> : null}
-                  </Card>
-                );
-              })}
-            </View>
-          ))
-        )}
-      </ScrollView>
-    </SafeAreaView>
+                  );
+                })}
+              </>
+            );
+          }}
+        </DataState>
+      </Screen>
+    </>
   );
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
-  back: { fontSize: 24, color: c.ink, width: 30 },
-  title: { fontSize: 18, fontWeight: "800", color: c.ink },
-  section: { fontSize: 13, fontWeight: "700", color: c.muted, marginBottom: 8 },
+  label: { fontSize: 15, fontWeight: "700", color: c.muted },
+  total: { fontSize: 40, fontWeight: "800", color: c.amber, letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
+  sub: { fontSize: 14, color: c.muted, marginBottom: 16 },
+  bar: { flexDirection: "row", height: 10, borderRadius: 5, overflow: "hidden", gap: 2, backgroundColor: c.mutedBg },
+  name: { fontSize: 16, fontWeight: "700", color: c.ink },
+  meta: { fontSize: 13, color: c.muted, marginTop: 2 },
+  amount: { fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  remind: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.line },
 });
