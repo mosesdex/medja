@@ -1,4 +1,5 @@
 import { createServerClient } from "@/lib/supabase/server";
+import { outstandingKobo } from "@/features/invoices/balance";
 
 export interface DashboardSummary {
   jobsToday: { id: string; when: string; client: string; type: string; status: string; valueKobo: number | null }[];
@@ -30,15 +31,13 @@ export async function dashboardSummary(): Promise<DashboardSummary> {
 
   const { data: invoices } = await supabase
     .from("invoices")
-    .select("total_kobo, deposit_kobo, status, created_at");
+    .select("total_kobo, deposit_kobo, status, created_at, payments(amount_kobo, status)");
 
   const collectedTodayKobo = (invoices ?? [])
     .filter((i) => i.status === "paid" && new Date(i.created_at) >= start)
     .reduce((s, i) => s + i.total_kobo, 0);
 
-  const outstandingKobo = (invoices ?? [])
-    .filter((i) => i.status !== "paid")
-    .reduce((s, i) => s + (i.total_kobo - i.deposit_kobo), 0);
+  const outstanding = outstandingKobo(invoices ?? []);
 
   const overdueCount = (invoices ?? []).filter((i) => i.status === "overdue").length;
 
@@ -99,7 +98,7 @@ export async function dashboardSummary(): Promise<DashboardSummary> {
       valueKobo: j.value_kobo,
     })),
     collectedTodayKobo,
-    outstandingKobo,
+    outstandingKobo: outstanding,
     overdueCount,
     monthlyRevenue,
   };

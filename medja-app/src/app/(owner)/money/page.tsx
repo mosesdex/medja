@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { Badge, Naira, StatTile, EmptyState } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
+import { outstandingKobo } from "@/features/invoices/balance";
 
 export default async function MoneyPage() {
   const supabase = await createServerClient();
@@ -17,12 +18,16 @@ export default async function MoneyPage() {
     .select("label, floor_kobo")
     .order("position");
 
+  // Outstanding covers every unpaid invoice, not just the 25 listed, net of part-payments.
+  const { data: unpaid } = await supabase
+    .from("invoices")
+    .select("total_kobo, deposit_kobo, status, payments(amount_kobo, status)")
+    .neq("status", "paid");
+
   const collected = (invoices ?? [])
     .filter((i) => i.status === "paid")
     .reduce((s, i) => s + i.total_kobo, 0);
-  const outstanding = (invoices ?? [])
-    .filter((i) => i.status !== "paid")
-    .reduce((s, i) => s + (i.total_kobo - i.deposit_kobo), 0);
+  const outstanding = outstandingKobo(unpaid ?? []);
 
   return (
     <div className="mx-auto max-w-4xl">

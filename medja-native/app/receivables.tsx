@@ -8,6 +8,7 @@ import { Card, Badge, StatTile, Muted } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
 import { agingBucket, AGING_LABELS, type AgingBucket } from "@/features/invoices/aging";
+import { balanceKobo } from "@/features/invoices/balance";
 
 const ORDER: AgingBucket[] = ["60+", "31-60", "1-30", "current"];
 
@@ -19,17 +20,18 @@ export default function Receivables() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from("invoices")
-      .select("id, number, total_kobo, deposit_kobo, due_at, clients(name, phone)")
+      .select("id, number, total_kobo, deposit_kobo, due_at, clients(name, phone), payments(amount_kobo, status)")
       .neq("status", "paid")
       .order("due_at", { ascending: true });
     const now = new Date();
     setRows(((data ?? []) as unknown as {
       id: string; number: string; total_kobo: number; deposit_kobo: number; due_at: string | null;
       clients: { name: string; phone: string | null } | null;
+      payments: { amount_kobo: number; status: string }[] | null;
     }[]).map((i) => ({
       id: i.id, number: i.number,
       clientName: i.clients?.name ?? "Client", phone: i.clients?.phone ?? null,
-      balance: i.total_kobo - i.deposit_kobo, bucket: agingBucket(i.due_at, now),
+      balance: balanceKobo(i), bucket: agingBucket(i.due_at, now),
     })));
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));

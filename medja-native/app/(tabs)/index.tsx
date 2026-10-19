@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { c, badgeLabel } from "@/lib/theme";
 import { formatNaira } from "@/lib/money";
+import { outstandingKobo, type InvoiceMoney } from "@/features/invoices/balance";
 import { GroupRow, PillButton, SectionLabel, StatusText, statusColor } from "@/components/ui";
 
 interface Job {
@@ -54,11 +55,11 @@ export default function Dashboard() {
       .lt("scheduled_at", end.toISOString())
       .order("scheduled_at");
     setJobs((j as unknown as Job[]) ?? []);
-    const { data: inv } = await supabase.from("invoices").select("total_kobo, deposit_kobo, status, created_at");
-    const rows = (inv ?? []) as { total_kobo: number; deposit_kobo: number; status: string; created_at: string }[];
+    const { data: inv } = await supabase.from("invoices").select("total_kobo, deposit_kobo, status, created_at, payments(amount_kobo, status)");
+    const rows = (inv ?? []) as (InvoiceMoney & { status: string; created_at: string })[];
     const unpaid = rows.filter((i) => i.status !== "paid");
     setCollected(rows.filter((i) => i.status === "paid" && new Date(i.created_at) >= start).reduce((s, i) => s + i.total_kobo, 0));
-    setOutstanding(unpaid.reduce((s, i) => s + (i.total_kobo - i.deposit_kobo), 0));
+    setOutstanding(outstandingKobo(unpaid));
     setUnpaidCount(unpaid.length);
     setLoaded(true);
   }, []);

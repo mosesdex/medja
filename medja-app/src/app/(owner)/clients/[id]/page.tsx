@@ -6,6 +6,7 @@ import { Badge, Naira, StatTile } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
 import { rollupBySite } from "@/features/clients/rollup";
+import { outstandingKobo } from "@/features/invoices/balance";
 
 export default async function ClientDetailPage({
   params,
@@ -51,14 +52,12 @@ export default async function ClientDetailPage({
 
   const { data: invoices } = await supabase
     .from("invoices")
-    .select("total_kobo, deposit_kobo, status")
+    .select("total_kobo, deposit_kobo, status, payments(amount_kobo, status)")
     .eq("client_id", id);
   const lifetimeKobo = (invoices ?? [])
     .filter((i) => i.status === "paid")
     .reduce((s, i) => s + i.total_kobo, 0);
-  const outstandingKobo = (invoices ?? [])
-    .filter((i) => i.status !== "paid")
-    .reduce((s, i) => s + (i.total_kobo - i.deposit_kobo), 0);
+  const outstandingTotal = outstandingKobo(invoices ?? []);
 
   const wa = client.phone
     ? waLink(client.phone, `Hello ${client.name}, `)
@@ -82,7 +81,7 @@ export default async function ClientDetailPage({
 
       <div className="mb-4 grid grid-cols-2 gap-3">
         <StatTile label="Lifetime value" value={formatNaira(lifetimeKobo)} tone="green" />
-        <StatTile label="Outstanding" value={formatNaira(outstandingKobo)} tone={outstandingKobo > 0 ? "amber" : "default"} />
+        <StatTile label="Outstanding" value={formatNaira(outstandingTotal)} tone={outstandingTotal > 0 ? "amber" : "default"} />
       </div>
 
       {wa && (

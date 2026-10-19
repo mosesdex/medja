@@ -6,6 +6,7 @@ import { SymbolView } from "expo-symbols";
 import { supabase } from "@/lib/supabase";
 import { c } from "@/lib/theme";
 import { formatNaira } from "@/lib/money";
+import { balanceKobo, outstandingKobo } from "@/features/invoices/balance";
 import { GroupRow, ScreenHeader, SectionLabel, StatusText } from "@/components/ui";
 
 interface Inv {
@@ -16,6 +17,7 @@ interface Inv {
   status: string;
   created_at: string;
   clients: { name: string } | null;
+  payments: { amount_kobo: number; status: string }[] | null;
 }
 
 const RECENT = 30;
@@ -34,7 +36,7 @@ export default function MoneyTab() {
     const [inv, quotes] = await Promise.all([
       supabase
         .from("invoices")
-        .select("id, number, total_kobo, deposit_kobo, status, created_at, clients(name)")
+        .select("id, number, total_kobo, deposit_kobo, status, created_at, clients(name), payments(amount_kobo, status)")
         .order("created_at", { ascending: false }),
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("status", "draft"),
     ]);
@@ -48,7 +50,7 @@ export default function MoneyTab() {
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
   const unpaid = invoices.filter((i) => i.status !== "paid");
-  const outstanding = unpaid.reduce((s, i) => s + (i.total_kobo - i.deposit_kobo), 0);
+  const outstanding = outstandingKobo(unpaid);
   const collectedMonth = invoices
     .filter((i) => i.status === "paid" && new Date(i.created_at) >= monthStart)
     .reduce((s, i) => s + i.total_kobo, 0);
@@ -127,7 +129,7 @@ export default function MoneyTab() {
           <>
             <SectionLabel title="Recent invoices" detail={invoices.length > RECENT ? `Latest ${RECENT} of ${invoices.length}` : undefined} />
             {recent.map((i, idx) => {
-              const balance = i.total_kobo - i.deposit_kobo;
+              const balance = balanceKobo(i);
               const date = new Date(i.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
               return (
                 <GroupRow

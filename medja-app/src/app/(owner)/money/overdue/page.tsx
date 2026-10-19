@@ -4,6 +4,7 @@ import { Badge, StatTile, EmptyState } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
 import { agingBucket, AGING_LABELS, type AgingBucket } from "@/features/invoices/aging";
+import { balanceKobo } from "@/features/invoices/balance";
 
 const ORDER: AgingBucket[] = ["60+", "31-60", "1-30", "current"];
 
@@ -12,14 +13,14 @@ export default async function OverduePage() {
 
   const { data: invoices } = await supabase
     .from("invoices")
-    .select("id, number, total_kobo, deposit_kobo, status, due_at, created_at, clients(name, phone)")
+    .select("id, number, total_kobo, deposit_kobo, status, due_at, created_at, clients(name, phone), payments(amount_kobo, status)")
     .neq("status", "paid")
     .order("due_at", { ascending: true });
 
   const now = new Date();
   const rows = (invoices ?? []).map((i) => {
     const client = i.clients as unknown as { name: string; phone: string | null } | null;
-    const balance = i.total_kobo - i.deposit_kobo;
+    const balance = balanceKobo(i);
     const due = (i.due_at as string | null) ?? null;
     return {
       id: i.id as string,

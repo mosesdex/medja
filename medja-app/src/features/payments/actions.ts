@@ -5,6 +5,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { getMember } from "@/lib/auth";
 import { toKobo } from "@/lib/money";
 import { initTransaction } from "@/lib/paystack";
+import { balanceKobo, paidKobo } from "@/features/invoices/balance";
 
 /** Create a Paystack checkout link for an invoice's outstanding balance. */
 export async function createPaymentLink(invoiceId: string): Promise<string> {
@@ -14,13 +15,15 @@ export async function createPaymentLink(invoiceId: string): Promise<string> {
 
   const { data: inv } = await supabase
     .from("invoices")
-    .select("id, number, total_kobo, deposit_kobo, clients(name, phone)")
+    .select("id, number, total_kobo, deposit_kobo, clients(name, phone), payments(amount_kobo, status)")
     .eq("id", invoiceId)
     .maybeSingle();
   if (!inv) throw new Error("Invoice not found");
 
   const client = inv.clients as unknown as { name: string; phone: string | null } | null;
-  const balance = inv.total_kobo - inv.deposit_kobo;
+  // Charge only what is still owed after the deposit and earlier payments.
+  const balance = balanceKobo(inv);
+  if (balance <= 0) throw new Error("This invoice is already fully paid");
   const email = `${(client?.phone ?? "client").replace(/\D/g, "") || "client"}@medja-pay.app`;
 
   const { authorization_url, reference } = await initTransaction({
@@ -73,22 +76,11 @@ export async function confirmPayment(paymentId: string) {
   if (pay?.invoice_id) {
     const { data: inv } = await supabase
       .from("invoices")
-      .select("total_kobo, deposit_kobo")
+      .select("total_kobo, deposit_kobo, payments(amount_kobo, status)")
       .eq("id", pay.invoice_id)
       .maybeSingle();
-    const row = inv as { total_kobo: number; deposit_kobo: number } | null;
-    if (row) {
-      const { data: paidRows } = await supabase
-        .from("payments")
-        .select("amount_kobo")
-        .eq("invoice_id", pay.invoice_id)
-        .eq("status", "confirmed");
-      const paid =
-        (paidRows ?? []).reduce((s, r) => s + (r.amount_kobo as number), 0) +
-        row.deposit_kobo;
-      if (paid >= row.total_kobo) {
-        await supabase.from("invoices").update({ status: "paid" }).eq("id", pay.invoice_id);
-      }
+    if (inv && paidKobo(inv) >= inv.total_kobo) {
+      await supabase.from("invoices").update({ status: "paid" }).eq("id", pay.invoice_id);
     }
   }
   revalidatePath("/money");

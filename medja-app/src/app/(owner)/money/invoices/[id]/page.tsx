@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
 import { Badge, Naira } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
+import { balanceKobo, paidKobo } from "@/features/invoices/balance";
 import { waLink } from "@/lib/whatsapp";
 import { MarkPaidButton } from "./MarkPaidButton";
 import { PayButton } from "@/features/payments/PayButton";
@@ -19,7 +20,7 @@ export default async function InvoiceDetailPage({
   const { data: inv } = await supabase
     .from("invoices")
     .select(
-      "id, number, subtotal_kobo, vat_kobo, deposit_kobo, total_kobo, status, clients(name, phone)",
+      "id, number, subtotal_kobo, vat_kobo, deposit_kobo, total_kobo, status, clients(name, phone), payments(amount_kobo, status)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -31,7 +32,8 @@ export default async function InvoiceDetailPage({
     .eq("invoice_id", id);
 
   const client = inv.clients as unknown as { name: string; phone: string | null } | null;
-  const balance = inv.total_kobo - inv.deposit_kobo;
+  const balance = balanceKobo(inv);
+  const paymentsReceived = paidKobo(inv) - inv.deposit_kobo;
 
   const overdue = inv.status === "overdue";
   const wa =
@@ -73,6 +75,12 @@ export default async function InvoiceDetailPage({
             <div className="flex justify-between py-2">
               <span className="text-muted">Deposit received</span>
               <span className="money text-accent">−{formatNaira(inv.deposit_kobo)}</span>
+            </div>
+          )}
+          {paymentsReceived > 0 && (
+            <div className="flex justify-between py-2">
+              <span className="text-muted">Payments received</span>
+              <span className="money text-accent">−{formatNaira(paymentsReceived)}</span>
             </div>
           )}
           <div className="flex justify-between py-2 font-display text-base font-bold">

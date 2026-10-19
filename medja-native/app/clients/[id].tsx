@@ -7,6 +7,7 @@ import { c } from "@/lib/theme";
 import { Card, Badge, Money, Btn, Muted, StatTile } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
+import { outstandingKobo, type InvoiceMoney } from "@/features/invoices/balance";
 
 interface Client { id: string; name: string; phone: string | null; kind: string; notes: string | null }
 interface Site { id: string; label: string; address: string | null; access_note: string | null }
@@ -27,10 +28,10 @@ export default function ClientDetail() {
     setSites((s as unknown as Site[]) ?? []);
     const { data: j } = await supabase.from("jobs").select("id, type, status, scheduled_at, value_kobo").eq("client_id", id).order("scheduled_at", { ascending: false }).limit(10);
     setJobs((j as unknown as Job[]) ?? []);
-    const { data: inv } = await supabase.from("invoices").select("total_kobo, deposit_kobo, status").eq("client_id", id);
-    const rows = (inv ?? []) as { total_kobo: number; deposit_kobo: number; status: string }[];
+    const { data: inv } = await supabase.from("invoices").select("total_kobo, deposit_kobo, status, payments(amount_kobo, status)").eq("client_id", id);
+    const rows = (inv ?? []) as (InvoiceMoney & { status: string })[];
     setLtv(rows.filter((i) => i.status === "paid").reduce((a, i) => a + i.total_kobo, 0));
-    setOutstanding(rows.filter((i) => i.status !== "paid").reduce((a, i) => a + (i.total_kobo - i.deposit_kobo), 0));
+    setOutstanding(outstandingKobo(rows));
   }, [id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 

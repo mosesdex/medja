@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
 import { getMember } from "@/lib/auth";
 import { formatNaira } from "@/lib/money";
+import { balanceKobo, paidKobo } from "@/features/invoices/balance";
 import { PrintButton } from "./PrintButton";
 
 export default async function InvoicePrintPage({
@@ -17,7 +18,7 @@ export default async function InvoicePrintPage({
   const { data: inv } = await supabase
     .from("invoices")
     .select(
-      "id, number, subtotal_kobo, vat_kobo, deposit_kobo, total_kobo, status, created_at, due_at, clients(name, phone)",
+      "id, number, subtotal_kobo, vat_kobo, deposit_kobo, total_kobo, status, created_at, due_at, clients(name, phone), payments(amount_kobo, status)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -36,7 +37,8 @@ export default async function InvoicePrintPage({
 
   const client = inv.clients as unknown as { name: string; phone: string | null } | null;
   const co = company as { name: string; city: string | null } | null;
-  const balance = inv.total_kobo - inv.deposit_kobo;
+  const balance = balanceKobo(inv);
+  const paymentsReceived = paidKobo(inv) - inv.deposit_kobo;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -103,6 +105,12 @@ export default async function InvoicePrintPage({
             <div className="flex justify-between py-1">
               <span className="text-muted">Deposit received</span>
               <span className="money text-accent">−{formatNaira(inv.deposit_kobo)}</span>
+            </div>
+          )}
+          {paymentsReceived > 0 && (
+            <div className="flex justify-between py-1">
+              <span className="text-muted">Payments received</span>
+              <span className="money text-accent">−{formatNaira(paymentsReceived)}</span>
             </div>
           )}
           <div className="mt-1 flex justify-between border-t border-line py-2 font-display text-base font-bold">
