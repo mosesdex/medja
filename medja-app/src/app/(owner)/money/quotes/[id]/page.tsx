@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
-import { Badge, Naira } from "@/components/ui";
+import { Naira, PageHeader, SectionTitle, StatusText } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
 import { QuoteActions } from "@/features/quotes/QuoteActions";
@@ -21,10 +21,11 @@ export default async function QuoteDetailPage({
     .maybeSingle();
   if (!quote) notFound();
 
-  const { data: lines } = await supabase
+  const { data: lines, error: linesError } = await supabase
     .from("quote_lines")
     .select("label, amount_kobo")
     .eq("quote_id", id);
+  if (linesError) throw new Error("Couldn't load this quote. Check your connection and try again.");
 
   const client = quote.clients as unknown as { name: string; phone: string | null } | null;
 
@@ -39,39 +40,39 @@ export default async function QuoteDetailPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/money/quotes" className="btn-outline px-3 py-2">←</Link>
-        <h1 className="flex-1 font-display text-lg font-bold">Quote</h1>
-        <Link href={`/money/quotes/${quote.id}/print`} className="btn-outline px-3 py-2 text-sm">
-          Print
-        </Link>
-        <Badge value={quote.status} />
-      </header>
+      <PageHeader
+        back={{ href: "/money/quotes", label: "Quotes" }}
+        title={client?.name ? `Quote for ${client.name}` : "Quote"}
+        subtitle={<StatusText value={quote.status} className="text-[13px]" />}
+        actions={
+          <Link href={`/money/quotes/${quote.id}/print`} className="btn-outline btn-sm">
+            Print or PDF
+          </Link>
+        }
+      />
 
-      <div className="card p-4">
-        <div className="mb-3 font-display text-base font-semibold">{client?.name}</div>
-        <div className="divide-y divide-line text-sm">
-          {lines?.map((l, i) => (
-            <div key={i} className="flex justify-between py-2">
-              <span className="text-muted">{l.label}</span>
-              <Naira kobo={l.amount_kobo as number} />
-            </div>
-          ))}
-          <div className="flex justify-between py-2 font-display text-base font-bold">
-            <span>Total</span>
-            <Naira kobo={quote.total_kobo} />
+      <SectionTitle title="Items" />
+      <dl className="list">
+        {lines?.map((l, i) => (
+          <div key={i} className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3 text-[15px]">
+            <dt className="min-w-0 text-muted">{l.label}</dt>
+            <dd className="whitespace-nowrap font-bold"><Naira kobo={l.amount_kobo as number} /></dd>
           </div>
+        ))}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-muted-bg/60 px-4 py-4">
+          <dt className="text-[17px] font-extrabold">Total</dt>
+          <dd className="whitespace-nowrap text-2xl font-extrabold"><Naira kobo={quote.total_kobo} /></dd>
         </div>
-      </div>
+      </dl>
 
-      {wa && (
-        <a href={wa} target="_blank" rel="noopener" className="btn-outline mt-3 w-full">
-          Send quote via WhatsApp
-        </a>
-      )}
-      <div className="mt-2">
+      <div className="mt-5">
         <QuoteActions quoteId={quote.id} status={quote.status} />
       </div>
+      {wa && (
+        <a href={wa} target="_blank" rel="noopener" className="btn-outline mt-2 w-full">
+          Send quote on WhatsApp
+        </a>
+      )}
     </div>
   );
 }

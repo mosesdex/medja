@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { computeAttendance, formatDuration } from "@/features/attendance/compute";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
 
 const initials = (name: string) =>
   name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -14,14 +13,17 @@ export default async function AttendancePage() {
   start.setDate(1);
   start.setHours(0, 0, 0, 0);
 
-  const { data: events } = await supabase
+  const { data: events, error: eventsError } = await supabase
     .from("job_events")
     .select("staff_id, type, at")
     .gte("at", start.toISOString());
 
-  const { data: staff } = await supabase
+  const { data: staff, error: staffError } = await supabase
     .from("staff_profiles")
     .select("id, name");
+  if (eventsError || staffError) {
+    throw new Error("Couldn't load attendance. Check your connection and try again.");
+  }
 
   const attendance = computeAttendance(
     (events ?? []).map((e) => ({
@@ -36,47 +38,54 @@ export default async function AttendancePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/staff" className="btn-outline px-3 py-2">←</Link>
-        <div className="flex-1">
-          <h1 className="font-display text-xl font-bold">Attendance</h1>
-          <p className="text-sm text-muted">{monthLabel} · from GPS check-ins</p>
-        </div>
-      </header>
+      <PageHeader
+        back={{ href: "/staff", label: "Staff" }}
+        title="Attendance"
+        subtitle={`${monthLabel}, from check-ins on jobs`}
+      />
 
       {!staff?.length ? (
-        <EmptyState title="No staff yet" hint="Add staff and their GPS check-ins will appear here." />
+        <EmptyState
+          title="No staff yet"
+          hint="Add staff and their check-ins on jobs will show here."
+          action={{ href: "/staff/new", label: "Add staff" }}
+        />
       ) : (
-        <div className="card divide-y divide-line">
-          {(staff ?? []).map((s) => {
-            const a = byStaff.get(s.id as string);
-            return (
-              <div key={s.id} className="flex items-center gap-3 p-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary font-display text-xs font-bold text-white">
-                  {initials(s.name as string)}
-                </div>
-                <div className="flex-1">
-                  <div className="font-bold">{s.name}</div>
-                  <div className="text-sm text-muted">
-                    {a ? `${a.sessions} session${a.sessions === 1 ? "" : "s"}` : "No check-ins"}
-                    {a && a.openSessions > 0 ? ` · ${a.openSessions} open` : ""}
+        <>
+          <ul className="list">
+            {staff.map((s) => {
+              const a = byStaff.get(s.id as string);
+              return (
+                <li key={s.id} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-primary text-[13px] font-bold text-white"
+                  >
+                    {initials(s.name as string)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-bold">{s.name}</div>
+                    <div className="text-[13px] text-muted">
+                      {a ? `${a.sessions} visit${a.sessions === 1 ? "" : "s"}` : "No check-ins yet"}
+                      {a && a.openSessions > 0 ? ` · ${a.openSessions} not checked out` : ""}
+                    </div>
                   </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-display font-bold">
-                    {a ? formatDuration(a.minutes) : "—"}
+                  <div className="shrink-0 text-right">
+                    <div className="money whitespace-nowrap text-[15px] font-bold">
+                      {a ? formatDuration(a.minutes) : "None"}
+                    </div>
+                    <div className="text-[13px] text-muted">this month</div>
                   </div>
-                  <div className="text-xs text-muted">this month</div>
-                </div>
-              </div>
-            );
-          })}
+                </li>
+              );
+            })}
+          </ul>
           {staff.some((s) => !byStaff.has(s.id as string)) && (
-            <p className="p-3 text-xs text-muted">
-              Hours are derived from cleaners&apos; GPS check-in / check-out on jobs.
+            <p className="hint">
+              Hours come from cleaners checking in and out on their jobs in the app.
             </p>
           )}
-        </div>
+        </>
       )}
     </div>
   );

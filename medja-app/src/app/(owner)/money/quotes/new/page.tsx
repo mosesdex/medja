@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { QuoteForm } from "./QuoteForm";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
 
 export default async function NewQuotePage() {
   const supabase = await createServerClient();
@@ -13,12 +12,9 @@ export default async function NewQuotePage() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/money/quotes" className="btn-outline px-3 py-2">←</Link>
-        <h1 className="font-display text-xl font-bold">New quote</h1>
-      </header>
+      <PageHeader back={{ href: "/money/quotes", label: "Quotes" }} title="New quote" />
       {!clients?.length ? (
-        <EmptyState title="Add a client first" hint="Quotes need a client." />
+        <EmptyState title="Add a client first" hint="Quotes need a client." action={{ href: "/clients/new", label: "Add a client" }} />
       ) : (
         <QuoteForm
           clients={clients}

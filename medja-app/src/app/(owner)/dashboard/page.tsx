@@ -4,7 +4,8 @@ import { dashboardSummary } from "@/features/dashboard/queries";
 import { RevenueChart } from "@/features/dashboard/RevenueChart";
 import { GettingStarted } from "@/features/dashboard/GettingStarted";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { Badge, Naira, StatTile, EmptyState } from "@/components/ui";
+import { Naira, StatTile, EmptyState, PageHeader, StatusText, labelFor, statusDot } from "@/components/ui";
+import { IconPlus } from "@/components/icons";
 import { formatNaira } from "@/lib/money";
 import { createServerClient } from "@/lib/supabase/server";
 
@@ -33,21 +34,22 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-xl font-bold">Hi {member?.name}</h1>
-          <p className="text-sm text-muted">{today}</p>
-        </div>
-        <Link href="/jobs/new" className="btn-primary">+ New job</Link>
-      </header>
+      <PageHeader
+        title={member?.name ? `Hi ${member.name}` : "Hi there"}
+        subtitle={today}
+        actions={<Link href="/jobs/new" className="btn-primary rounded-full"><IconPlus className="h-4 w-4" />New job</Link>}
+      />
 
       <InstallPrompt />
       <GettingStarted steps={setupSteps} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+        {/* Money leads: Outstanding spans the phone row, then the two daily figures. */}
+        <Link href="/money/overdue" className="col-span-2 rounded-2xl transition-opacity hover:opacity-90 md:col-span-1" aria-label={`Outstanding ${formatNaira(s.outstandingKobo)}. Open receivables`}>
+          <StatTile label="Outstanding" value={formatNaira(s.outstandingKobo)} tone="amber" />
+        </Link>
         <StatTile label="Jobs today" value={String(s.jobsToday.length)} />
         <StatTile label="Collected today" value={formatNaira(s.collectedTodayKobo)} tone="green" />
-        <StatTile label="Outstanding" value={formatNaira(s.outstandingKobo)} tone="amber" />
       </div>
 
       {s.overdueCount > 0 && (
@@ -62,49 +64,58 @@ export default async function DashboardPage() {
       )}
 
       {s.newBookings.length > 0 && (
-        <div className="card mb-4 border-accent/30 bg-accent-soft p-3">
-          <div className="mb-2 text-sm font-bold text-accent">
-            {s.newBookings.length} new booking request{s.newBookings.length > 1 ? "s" : ""}
-          </div>
-          <div className="flex flex-col gap-1">
+        <section className="mb-4" aria-labelledby="new-bookings-title">
+          <h2 id="new-bookings-title" className="section-title mt-0 text-accent">
+            <span>{s.newBookings.length} new booking request{s.newBookings.length > 1 ? "s" : ""}</span>
+          </h2>
+          <ul className="list border-accent/30">
             {s.newBookings.map((b) => (
-              <Link key={b.id} href={`/jobs/${b.id}`} className="flex justify-between text-sm hover:opacity-80">
-                <span className="font-semibold">{b.client}</span>
-                <span className="text-muted">{b.when}</span>
-              </Link>
+              <li key={b.id}>
+                <Link href={`/jobs/${b.id}`} className="list-row">
+                  <span className="min-w-0 flex-1 truncate font-bold">{b.client}</span>
+                  <span className="whitespace-nowrap text-[13px] text-muted">{b.when}</span>
+                </Link>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
 
       <div className="mb-4">
         <RevenueChart data={s.monthlyRevenue} />
       </div>
 
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="font-display text-base font-semibold">Today&apos;s jobs</h2>
-        <Link href="/jobs" className="text-sm font-semibold text-primary hover:underline">All jobs</Link>
-      </div>
-
-      {!s.jobsToday.length ? (
-        <EmptyState title="No jobs today" hint="Jobs booked for today show here." action={{ href: "/jobs/new", label: "Book a job" }} />
-      ) : (
-        <div className="flex flex-col gap-2">
-          {s.jobsToday.map((j) => (
-            <Link key={j.id} href={`/jobs/${j.id}`} className="card flex items-center gap-3 p-3 hover:bg-muted-bg">
-              <div className="rounded-xl bg-primary-soft px-2 py-2 text-center font-display text-xs font-semibold text-primary">
-                {j.when}
-              </div>
-              <div className="flex-1">
-                <div className="font-bold">{j.client}</div>
-                <Badge value={j.type} />
-              </div>
-              <Naira kobo={j.valueKobo} />
-              <Badge value={j.status} />
-            </Link>
-          ))}
+      <section aria-labelledby="today-jobs-title">
+        <div className="mb-2 mt-6 flex items-center justify-between gap-3">
+          <h2 id="today-jobs-title" className="text-[17px] font-extrabold">Today&apos;s jobs</h2>
+          <Link href="/jobs" className="inline-flex min-h-[44px] items-center text-[15px] font-semibold text-primary hover:underline">All jobs</Link>
         </div>
-      )}
+
+        {!s.jobsToday.length ? (
+          <EmptyState title="No jobs today" hint="Jobs booked for today show here." action={{ href: "/jobs/new", label: "Book a job" }} />
+        ) : (
+          <ul className="list">
+            {s.jobsToday.map((j) => (
+              <li key={j.id}>
+                <Link href={`/jobs/${j.id}`} className="list-row">
+                  <span className="w-14 shrink-0">
+                    <span className="money block text-[15px] font-bold">{j.when}</span>
+                    <span className={`mt-1.5 block h-2 w-2 rounded-full ${statusDot(j.status)}`} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{j.client}</span>
+                    <span className="block truncate text-[13px] text-muted">{labelFor(j.type)}</span>
+                  </span>
+                  <span className="flex flex-col items-end gap-0.5">
+                    <span className="whitespace-nowrap text-[15px] font-bold"><Naira kobo={j.valueKobo} /></span>
+                    <StatusText value={j.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

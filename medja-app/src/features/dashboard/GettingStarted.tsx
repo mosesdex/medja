@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconChevron } from "@/components/icons";
 
 interface Step {
   done: boolean;
@@ -12,33 +13,43 @@ export function GettingStarted({ steps }: { steps: Step[] }) {
   if (remaining === 0) return null;
 
   return (
-    <div className="card mb-4 p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="font-display text-sm font-semibold">Get set up</h2>
-        <span className="text-xs font-bold text-muted">
-          {steps.length - remaining}/{steps.length}
+    <section className="card mb-6 p-4" aria-labelledby="getting-started-title">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 id="getting-started-title" className="text-[17px] font-extrabold">Get set up</h2>
+        <span className="text-[13px] font-semibold text-muted">
+          {steps.length - remaining} of {steps.length} done
         </span>
       </div>
-      <div className="flex flex-col gap-1">
+      <ul className="flex flex-col">
         {steps.map((s) => (
-          <Link
-            key={s.label}
-            href={s.href}
-            className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm ${
-              s.done ? "text-muted" : "font-semibold hover:bg-muted-bg"
-            }`}
-          >
-            <span
-              className={`flex h-5 w-5 flex-none items-center justify-center rounded-md border-2 text-[11px] text-white ${
-                s.done ? "border-accent bg-accent" : "border-line"
+          <li key={s.label}>
+            <Link
+              href={s.href}
+              className={`-mx-2 flex min-h-[48px] items-center gap-3 rounded-xl px-2 py-2 text-[15px] hover:bg-muted-bg ${
+                s.done ? "text-muted" : "font-semibold"
               }`}
             >
-              {s.done ? "✓" : ""}
-            </span>
-            <span className={s.done ? "line-through" : ""}>{s.label}</span>
-          </Link>
+              <span
+                aria-hidden="true"
+                className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-white ${
+                  s.done ? "border-accent bg-accent" : "border-line"
+                }`}
+              >
+                {s.done ? (
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m5 12 5 5 9-10" />
+                  </svg>
+                ) : null}
+              </span>
+              <span className={`min-w-0 flex-1 ${s.done ? "line-through" : ""}`}>
+                {s.label}
+                {s.done ? <span className="sr-only"> (done)</span> : null}
+              </span>
+              {!s.done ? <IconChevron className="h-4 w-4 flex-none text-muted" /> : null}
+            </Link>
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }

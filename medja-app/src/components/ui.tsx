@@ -110,7 +110,8 @@ export function StatTile({
   return (
     <div className="card min-w-0 p-4">
       <div className="text-[13px] font-semibold text-muted">{label}</div>
-      <div className={`money mt-1 truncate text-2xl font-extrabold ${color}`} title={value}>{value}</div>
+      {/* Money shrinks with the viewport rather than clipping (₦2,520,000 fits a half-width phone tile). */}
+      <div className={`money mt-1 whitespace-nowrap text-[clamp(1.05rem,4.8vw,1.5rem)] font-extrabold leading-tight ${color}`}>{value}</div>
     </div>
   );
 }

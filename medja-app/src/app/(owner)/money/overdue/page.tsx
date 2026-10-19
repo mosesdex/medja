@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
-import { Badge, StatTile, EmptyState } from "@/components/ui";
+import { StatTile, EmptyState, PageHeader, Naira, SectionTitle, StatusText } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { waLink } from "@/lib/whatsapp";
 import { agingBucket, AGING_LABELS, type AgingBucket } from "@/features/invoices/aging";
@@ -11,11 +11,12 @@ const ORDER: AgingBucket[] = ["60+", "31-60", "1-30", "current"];
 export default async function OverduePage() {
   const supabase = await createServerClient();
 
-  const { data: invoices } = await supabase
+  const { data: invoices, error } = await supabase
     .from("invoices")
     .select("id, number, total_kobo, deposit_kobo, status, due_at, created_at, clients(name, phone), payments(amount_kobo, status)")
     .neq("status", "paid")
     .order("due_at", { ascending: true });
+  if (error) throw new Error("Couldn't load receivables. Check your connection and try again.");
 
   const now = new Date();
   const rows = (invoices ?? []).map((i) => {
@@ -39,31 +40,42 @@ export default async function OverduePage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/money" className="btn-outline px-3 py-2">←</Link>
-        <div className="flex-1">
-          <h1 className="font-display text-xl font-bold">Receivables</h1>
-          <p className="text-sm text-muted">Chase what you&apos;re owed</p>
-        </div>
-      </header>
-
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Outstanding" value={formatNaira(totalKobo)} tone="amber" />
-        <StatTile label="Overdue" value={formatNaira(overdueKobo)} tone={overdueKobo > 0 ? "amber" : "default"} />
-        <StatTile label="60+ days" value={formatNaira(byBucket["60+"])} tone={byBucket["60+"] > 0 ? "amber" : "default"} />
-        <StatTile label="Invoices" value={String(rows.length)} />
-      </div>
+      <PageHeader
+        back={{ href: "/money", label: "Money" }}
+        title="Receivables"
+        subtitle="Who owes you, oldest first."
+      />
 
       {rows.length === 0 ? (
-        <EmptyState title="Nothing outstanding" hint="Every invoice is paid." />
+        <EmptyState
+          title="Nothing outstanding"
+          hint="Every invoice is paid."
+          action={{ href: "/money/invoices/new", label: "New invoice" }}
+        />
       ) : (
-        <div className="flex flex-col gap-4">
+        <>
+          <div className="card p-4 sm:p-5">
+            <div className="text-[15px] font-semibold text-muted">Total owed to you</div>
+            <div className="mt-1 whitespace-nowrap text-3xl font-extrabold text-amber sm:text-4xl">
+              <Naira kobo={totalKobo} />
+            </div>
+            <div className="mt-1 text-[13px] text-muted">
+              {rows.length} unpaid {rows.length === 1 ? "invoice" : "invoices"}
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <StatTile label="Overdue" value={formatNaira(overdueKobo)} tone={overdueKobo > 0 ? "amber" : "default"} />
+            <StatTile label="60+ days late" value={formatNaira(byBucket["60+"])} tone={byBucket["60+"] > 0 ? "amber" : "default"} />
+          </div>
+
           {ORDER.filter((b) => rows.some((r) => r.bucket === b)).map((bucket) => (
             <section key={bucket}>
-              <h2 className="mb-2 text-sm font-semibold text-muted">
-                {AGING_LABELS[bucket]} · {formatNaira(byBucket[bucket])}
-              </h2>
-              <div className="flex flex-col gap-2">
+              <SectionTitle
+                title={bucket === "current" ? AGING_LABELS[bucket] : `${AGING_LABELS[bucket]} late`}
+                detail={<Naira kobo={byBucket[bucket]} />}
+              />
+              <ul className="list">
                 {rows
                   .filter((r) => r.bucket === bucket)
                   .map((r) => {
@@ -74,26 +86,35 @@ export default async function OverduePage() {
                         `Hello ${r.clientName}, a friendly reminder that invoice ${r.number} (${formatNaira(r.balance)}) is outstanding. You can pay by card, transfer or USSD. Thank you.`,
                       );
                     return (
-                      <div key={r.id} className="card flex items-center gap-3 p-3">
-                        <Link href={`/money/invoices/${r.id}`} className="min-w-0 flex-1">
-                          <div className="font-bold">{r.clientName}</div>
-                          <div className="text-sm text-muted">
-                            {r.number} · {formatNaira(r.balance)}
-                          </div>
+                      <li key={r.id} className="flex items-center">
+                        <Link href={`/money/invoices/${r.id}`} className="list-row min-w-0 flex-1">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-bold">{r.clientName}</span>
+                            <span className="block text-[13px] text-muted">{r.number}</span>
+                          </span>
+                          <span className="flex flex-col items-end gap-0.5">
+                            <span className="whitespace-nowrap text-[15px] font-bold"><Naira kobo={r.balance} /></span>
+                            {bucket !== "current" ? <StatusText value="overdue" /> : null}
+                          </span>
                         </Link>
-                        {bucket !== "current" && <Badge value="overdue" />}
                         {wa && (
-                          <a href={wa} target="_blank" rel="noopener" className="btn-outline px-3 py-2 text-sm">
+                          <a
+                            href={wa}
+                            target="_blank"
+                            rel="noopener"
+                            className="btn-outline btn-sm mr-3 min-h-[44px] shrink-0"
+                            aria-label={`Remind ${r.clientName} on WhatsApp`}
+                          >
                             Remind
                           </a>
                         )}
-                      </div>
+                      </li>
                     );
                   })}
-              </div>
+              </ul>
             </section>
           ))}
-        </div>
+        </>
       )}
     </div>
   );

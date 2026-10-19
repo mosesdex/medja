@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { getMember } from "@/lib/auth";
-import { Badge, EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader, StatusText } from "@/components/ui";
+import { IconChevron, IconPlus } from "@/components/icons";
 
 export default async function ClientsPage({
   searchParams,
@@ -9,7 +10,7 @@ export default async function ClientsPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q } = await searchParams;
-  const member = await getMember();
+  await getMember();
   const supabase = await createServerClient();
 
   let query = supabase
@@ -20,19 +21,16 @@ export default async function ClientsPage({
     const term = `%${q.trim()}%`;
     query = query.or(`name.ilike.${term},phone.ilike.${term}`);
   }
-  const { data: clients } = await query;
+  const { data: clients, error } = await query;
+  if (error) throw new Error("Couldn't load clients. Check your connection and try again.");
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-xl font-bold">Clients</h1>
-          <p className="text-sm text-muted">{member?.name}&apos;s company</p>
-        </div>
-        <Link href="/clients/new" className="btn-primary">
-          + New client
-        </Link>
-      </header>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader
+        title="Clients"
+        subtitle={clients?.length ? `${clients.length} client${clients.length === 1 ? "" : "s"}${q?.trim() ? " found" : ""}` : undefined}
+        actions={<Link href="/clients/new" className="btn-primary rounded-full"><IconPlus className="h-4 w-4" />New client</Link>}
+      />
 
       <form className="mb-4" action="/clients" role="search">
         <label htmlFor="client-q" className="sr-only">Search clients</label>
@@ -41,7 +39,9 @@ export default async function ClientsPage({
           type="search"
           name="q"
           defaultValue={q ?? ""}
-          placeholder="Search by name or phone…"
+          placeholder="Search by name or phone"
+          autoComplete="off"
+          enterKeyHint="search"
           className="field"
         />
       </form>
@@ -49,24 +49,24 @@ export default async function ClientsPage({
       {!clients?.length ? (
         <EmptyState
           title={q ? "No matches" : "No clients yet"}
-          hint={q ? "Try a different search." : "Add your first client to start booking jobs."}
+          hint={q ? "Try a different name or phone number." : "Add your first client to start booking jobs."}
+          action={q ? { href: "/clients", label: "Clear search" } : { href: "/clients/new", label: "Add a client" }}
         />
       ) : (
-        <div className="flex flex-col gap-2">
+        <ul className="list">
           {clients.map((c) => (
-            <Link
-              key={c.id}
-              href={`/clients/${c.id}`}
-              className="card flex items-center gap-3 p-3 hover:bg-muted-bg"
-            >
-              <div className="flex-1">
-                <div className="font-bold">{c.name}</div>
-                <div className="text-sm text-muted">{c.phone ?? "—"}</div>
-              </div>
-              <Badge value={c.kind} />
-            </Link>
+            <li key={c.id}>
+              <Link href={`/clients/${c.id}`} className="list-row">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{c.name}</span>
+                  <span className="block truncate text-[13px] text-muted">{c.phone ?? "No phone"}</span>
+                </span>
+                <StatusText value={c.kind} className="whitespace-nowrap" />
+                <IconChevron className="h-4 w-4 flex-none text-muted" />
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
