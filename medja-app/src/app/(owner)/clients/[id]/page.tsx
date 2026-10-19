@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
@@ -62,9 +63,6 @@ export default async function ClientDetailPage({
   const wa = client.phone
     ? waLink(client.phone, `Hello ${client.name}, `)
     : null;
-
-  const field =
-    "mt-1 w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary";
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -142,15 +140,24 @@ export default async function ClientDetailPage({
             );
           })}
           <details className="card p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-primary">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-[15px] font-semibold text-primary">
               + Add a site
             </summary>
             <form action={addSite} className="mt-3 flex flex-col gap-3">
               <input type="hidden" name="client_id" value={client.id} />
-              <input name="label" required placeholder="Site label" className={field} />
-              <input name="address" placeholder="Address" className={field} />
-              <input name="access_note" placeholder="Access note" className={field} />
-              <button className="btn-primary w-full">Add site</button>
+              <div>
+                <label htmlFor="site-label" className="label">Site name</label>
+                <input id="site-label" name="label" required placeholder="e.g. Lekki home" className="field" />
+              </div>
+              <div>
+                <label htmlFor="site-address" className="label">Address</label>
+                <input id="site-address" name="address" placeholder="12 Admiralty Way, Lekki" className="field" autoComplete="street-address" />
+              </div>
+              <div>
+                <label htmlFor="site-access" className="label">Access note <span className="font-normal text-muted">(optional)</span></label>
+                <input id="site-access" name="access_note" placeholder="Gateman Sunday, call on arrival" className="field" />
+              </div>
+              <SubmitButton className="btn-primary w-full" pendingLabel="Adding…">Add site</SubmitButton>
             </form>
           </details>
         </div>

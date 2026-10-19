@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { createQuote } from "@/features/quotes/actions";
-import { formatNaira, toKobo } from "@/lib/money";
+import { formatNaira } from "@/lib/money";
+import { LineItemsEditor, lineTotalKobo, type Line } from "@/components/LineItemsEditor";
+import { SubmitButton } from "@/components/SubmitButton";
 
 interface Client {
   id: string;
@@ -20,101 +22,54 @@ export function QuoteForm({
   clients: Client[];
   templates: Template[];
 }) {
-  const [lines, setLines] = useState([{ label: "", amount: "" }]);
-
-  const total = lines.reduce((s, l) => s + toKobo(Number(l.amount) || 0), 0);
-  const field =
-    "w-full rounded-xl border border-line px-3 py-2.5 text-base outline-none focus:border-primary";
+  const [lines, setLines] = useState<Line[]>([{ label: "", amount: "" }]);
+  const total = lineTotalKobo(lines);
 
   function addTemplate(t: Template) {
-    setLines((prev) => {
-      const next = prev.filter((l) => l.label || l.amount);
-      next.push({
-        label: t.label,
-        amount: t.floor_kobo > 0 ? String(t.floor_kobo / 100) : "",
-      });
-      return next;
-    });
+    setLines((prev) => [
+      ...prev.filter((l) => l.label || l.amount),
+      { label: t.label, amount: t.floor_kobo > 0 ? String(t.floor_kobo / 100) : "" },
+    ]);
   }
 
   return (
-    <form action={createQuote} className="card flex flex-col gap-4 p-5">
-      <label className="text-sm font-semibold">
-        Client
-        <select name="client_id" required className={`mt-1 ${field}`}>
+    <form action={createQuote} className="card flex flex-col gap-5 p-4 sm:p-5">
+      <div>
+        <label htmlFor="q-client" className="label">Client</label>
+        <select id="q-client" name="client_id" required className="field">
           {clients.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
-      </label>
+      </div>
 
       {templates.length > 0 && (
         <div>
-          <div className="mb-1 text-sm font-semibold">Quick add from templates</div>
-          <div className="flex flex-wrap gap-2">
+          <div className="label" id="q-templates">Quick add</div>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="q-templates">
             {templates.map((t) => (
               <button
                 key={t.label}
                 type="button"
                 onClick={() => addTemplate(t)}
-                className="badge bg-primary-soft text-primary"
+                className="inline-flex min-h-[40px] items-center rounded-full bg-primary-soft px-3.5 text-sm font-semibold text-primary hover:bg-blue-100"
               >
                 + {t.label}
-                {t.floor_kobo > 0 ? ` (${formatNaira(t.floor_kobo)})` : ""}
+                {t.floor_kobo > 0 ? ` · from ${formatNaira(t.floor_kobo)}` : ""}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      <div>
-        <div className="mb-1 text-sm font-semibold">Lines</div>
-        <div className="flex flex-col gap-2">
-          {lines.map((l, i) => (
-            <div key={i} className="flex gap-2">
-              <input
-                name="line_label"
-                placeholder="Description"
-                value={l.label}
-                onChange={(e) => {
-                  const next = [...lines];
-                  next[i].label = e.target.value;
-                  setLines(next);
-                }}
-                className={field}
-              />
-              <input
-                name="line_amount"
-                type="number"
-                min="0"
-                step="500"
-                placeholder="₦"
-                value={l.amount}
-                onChange={(e) => {
-                  const next = [...lines];
-                  next[i].amount = e.target.value;
-                  setLines(next);
-                }}
-                className="w-28 rounded-xl border border-line px-3 py-2.5 text-base outline-none focus:border-primary"
-              />
-            </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => setLines([...lines, { label: "", amount: "" }])}
-          className="mt-2 text-sm font-semibold text-primary"
-        >
-          + Add line
-        </button>
-      </div>
+      <LineItemsEditor lines={lines} onChange={setLines} />
 
-      <div className="flex justify-between rounded-xl bg-muted-bg p-3 font-display text-base font-bold">
+      <div className="flex justify-between rounded-xl bg-muted-bg p-4 text-lg font-extrabold" aria-live="polite">
         <span>Total</span>
         <span className="money">{formatNaira(total)}</span>
       </div>
 
-      <button type="submit" className="btn-primary w-full">Create quote</button>
+      <SubmitButton className="btn-primary w-full" pendingLabel="Creating quote…">Create quote</SubmitButton>
     </form>
   );
 }

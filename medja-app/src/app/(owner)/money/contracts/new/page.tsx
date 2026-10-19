@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { createContract } from "@/features/contracts/actions";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
+import { ClientSitePicker, type ClientWithSites } from "@/components/ClientSitePicker";
+import { SubmitButton } from "@/components/SubmitButton";
 
 const DAYS = [
   { v: 1, l: "Mon" },
@@ -20,84 +21,55 @@ export default async function NewContractPage() {
     .select("id, name, client_sites(id, label)")
     .order("name");
 
-  const field =
-    "mt-1 w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary";
-
-  if (!clients?.length) {
-    return (
-      <div className="mx-auto max-w-lg">
-        <header className="mb-4 flex items-center gap-3">
-          <Link href="/money/contracts" className="btn-outline px-3 py-2">←</Link>
-          <h1 className="font-display text-xl font-bold">New contract</h1>
-        </header>
-        <EmptyState title="Add a client first" hint="Contracts need a client." />
-      </div>
-    );
-  }
-
   return (
     <div className="mx-auto max-w-lg">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/money/contracts" className="btn-outline px-3 py-2">←</Link>
-        <h1 className="font-display text-xl font-bold">New contract</h1>
-      </header>
-      <form action={createContract} className="card flex flex-col gap-4 p-5">
-        <label className="text-sm font-semibold">
-          Title
-          <input name="title" required className={field} placeholder="Halogen HQ — daily clean" />
-        </label>
-        <label className="text-sm font-semibold">
-          Client
-          <select name="client_id" required className={field}>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Site (optional)
-          <select name="site_id" className={field}>
-            <option value="">—</option>
-            {clients.flatMap((c) =>
-              (c.client_sites as { id: string; label: string }[]).map((s) => (
-                <option key={s.id} value={s.id}>{c.name} — {s.label}</option>
-              )),
-            )}
-          </select>
-        </label>
-        <fieldset>
-          <legend className="text-sm font-semibold">Days</legend>
-          <div className="mt-2 flex flex-wrap gap-3">
-            {DAYS.map((d) => (
-              <label key={d.v} className="flex items-center gap-1.5 text-sm">
-                <input
-                  type="checkbox"
-                  name="weekdays"
-                  value={d.v}
-                  defaultChecked={d.v >= 1 && d.v <= 5}
-                  className="h-5 w-5 accent-primary"
-                />
-                {d.l}
-              </label>
-            ))}
+      <PageHeader back={{ href: "/money/contracts", label: "Contracts" }} title="New contract" subtitle="Repeat jobs on set days, billed monthly." />
+      {!clients?.length ? (
+        <EmptyState title="Add a client first" hint="Contracts need a client." action={{ href: "/clients/new", label: "Add a client" }} />
+      ) : (
+        <form action={createContract} className="card flex flex-col gap-4 p-4 sm:p-5">
+          <div>
+            <label htmlFor="ct-title" className="label">Title</label>
+            <input id="ct-title" name="title" required className="field" placeholder="e.g. Halogen HQ daily clean" />
           </div>
-        </fieldset>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm font-semibold">
-            Time
-            <input name="time_of_day" type="time" defaultValue="08:00" className={field} />
-          </label>
-          <label className="text-sm font-semibold">
-            Billing day
-            <input name="billing_day" type="number" min="1" max="28" defaultValue="1" className={field} />
-          </label>
-        </div>
-        <label className="text-sm font-semibold">
-          Monthly amount (₦)
-          <input name="monthly_naira" type="number" min="0" step="1000" className={field} placeholder="180000" />
-        </label>
-        <button type="submit" className="btn-primary w-full">Create contract</button>
-      </form>
+          <ClientSitePicker clients={clients as unknown as ClientWithSites[]} idPrefix="ct" />
+          <fieldset>
+            <legend className="label">Days</legend>
+            <div className="flex flex-wrap gap-2">
+              {DAYS.map((d) => (
+                <label key={d.v} className="relative cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="weekdays"
+                    value={d.v}
+                    defaultChecked={d.v >= 1 && d.v <= 5}
+                    className="peer sr-only"
+                  />
+                  <span className="inline-flex min-h-[44px] min-w-[52px] items-center justify-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-muted transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2">
+                    {d.l}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ct-time" className="label">Time</label>
+              <input id="ct-time" name="time_of_day" type="time" defaultValue="08:00" className="field" />
+            </div>
+            <div>
+              <label htmlFor="ct-bill" className="label">Billing day</label>
+              <input id="ct-bill" name="billing_day" type="number" inputMode="numeric" min="1" max="28" defaultValue="1" aria-describedby="ct-bill-hint" className="field" />
+            </div>
+          </div>
+          <p id="ct-bill-hint" className="hint -mt-2">Day of the month the invoice is raised (1 to 28).</p>
+          <div>
+            <label htmlFor="ct-amount" className="label">Monthly amount (₦)</label>
+            <input id="ct-amount" name="monthly_naira" type="number" inputMode="numeric" min="0" step="1000" className="field money" placeholder="180000" />
+          </div>
+          <SubmitButton className="btn-primary w-full" pendingLabel="Creating…">Create contract</SubmitButton>
+        </form>
+      )}
     </div>
   );
 }

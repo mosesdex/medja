@@ -17,26 +17,36 @@ export function DepositForm({ invoiceId }: { invoiceId: string }) {
   }
 
   return (
-    <div className="card flex gap-2 p-3">
+    <form
+      className="card p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = Number(amount);
+        if (n > 0) start(() => recordDeposit(invoiceId, n).then(() => setOpen(false)));
+      }}
+    >
+      <label htmlFor={`dep-${invoiceId}`} className="label">Amount received (₦)</label>
+      <div className="flex gap-2">
       <input
+        id={`dep-${invoiceId}`}
+        autoFocus
+        required
+        inputMode="numeric"
         type="number"
         min="0"
         step="500"
         value={amount}
         onChange={(e) => setAmount(e.target.value)}
-        placeholder="₦ amount"
-        className="flex-1 rounded-xl border border-line px-3 py-2.5 text-base outline-none focus:border-primary"
+        placeholder="20000"
+        className="field money flex-1"
       />
-      <button
-        onClick={() => {
-          const n = Number(amount);
-          if (n > 0) start(() => recordDeposit(invoiceId, n).then(() => setOpen(false)));
-        }}
-        disabled={pending}
-        className="btn-primary disabled:opacity-60"
-      >
-        {pending ? "…" : "Record"}
+      <button type="submit" disabled={pending} aria-busy={pending || undefined} className="btn-primary disabled:cursor-wait">
+        {pending ? "Saving…" : "Record"}
       </button>
-    </div>
+      </div>
+      <button type="button" onClick={() => setOpen(false)} className="mt-2 text-sm font-semibold text-muted hover:text-ink">
+        Cancel
+      </button>
+    </form>
   );
 }

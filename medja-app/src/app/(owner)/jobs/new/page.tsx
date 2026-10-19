@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { createJob } from "@/features/jobs/actions";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
+import { ClientSitePicker, type ClientWithSites } from "@/components/ClientSitePicker";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export default async function NewJobPage() {
   const supabase = await createServerClient();
@@ -10,79 +11,41 @@ export default async function NewJobPage() {
     .select("id, name, client_sites(id, label)")
     .order("name");
 
-  const field =
-    "mt-1 w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary";
-
-  if (!clients?.length) {
-    return (
-      <div className="mx-auto max-w-lg">
-        <header className="mb-4 flex items-center gap-3">
-          <Link href="/jobs" className="btn-outline px-3 py-2">←</Link>
-          <h1 className="font-display text-xl font-bold">New job</h1>
-        </header>
+  return (
+    <div className="mx-auto max-w-lg">
+      <PageHeader back={{ href: "/jobs", label: "Jobs" }} title="New job" />
+      {!clients?.length ? (
         <EmptyState
           title="Add a client first"
           hint="You need at least one client before booking a job."
+          action={{ href: "/clients/new", label: "Add a client" }}
         />
-        <Link href="/clients/new" className="btn-primary mt-3 w-full">
-          + New client
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto max-w-lg">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/jobs" className="btn-outline px-3 py-2">←</Link>
-        <h1 className="font-display text-xl font-bold">New job</h1>
-      </header>
-      <form action={createJob} className="card flex flex-col gap-4 p-5">
-        <label className="text-sm font-semibold">
-          Client
-          <select name="client_id" required className={field}>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Site (optional)
-          <select name="site_id" className={field}>
-            <option value="">—</option>
-            {clients.flatMap((c) =>
-              (c.client_sites as { id: string; label: string }[]).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {c.name} — {s.label}
-                </option>
-              )),
-            )}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Job type
-          <select name="type" required className={field} defaultValue="residential">
-            <option value="residential">Residential</option>
-            <option value="commercial">Commercial</option>
-            <option value="post_construction">Post-construction</option>
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Date & time
-          <input name="scheduled_at" type="datetime-local" required className={field} />
-        </label>
-        <label className="text-sm font-semibold">
-          Value (₦)
-          <input name="value_naira" type="number" min="0" step="500" className={field} placeholder="55000" />
-        </label>
-        <label className="text-sm font-semibold">
-          Notes
-          <input name="notes" className={field} placeholder="Anything the team should know" />
-        </label>
-        <button type="submit" className="btn-primary w-full">
-          Book job
-        </button>
-      </form>
+      ) : (
+        <form action={createJob} className="card flex flex-col gap-4 p-4 sm:p-5">
+          <ClientSitePicker clients={clients as unknown as ClientWithSites[]} idPrefix="job" />
+          <div>
+            <label htmlFor="job-type" className="label">Job type</label>
+            <select id="job-type" name="type" required className="field" defaultValue="residential">
+              <option value="residential">Residential</option>
+              <option value="commercial">Commercial</option>
+              <option value="post_construction">Post-construction</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="job-when" className="label">Date and time</label>
+            <input id="job-when" name="scheduled_at" type="datetime-local" required className="field" />
+          </div>
+          <div>
+            <label htmlFor="job-value" className="label">Price (₦)</label>
+            <input id="job-value" name="value_naira" type="number" inputMode="numeric" min="0" step="500" className="field money" placeholder="55000" />
+          </div>
+          <div>
+            <label htmlFor="job-notes" className="label">Notes <span className="font-normal text-muted">(optional)</span></label>
+            <textarea id="job-notes" name="notes" rows={2} className="field" placeholder="Anything the team should know" />
+          </div>
+          <SubmitButton className="btn-primary w-full" pendingLabel="Booking…">Book job</SubmitButton>
+        </form>
+      )}
     </div>
   );
 }

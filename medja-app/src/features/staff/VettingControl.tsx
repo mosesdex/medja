@@ -13,10 +13,11 @@ export function VettingControl({
   const [pending, start] = useTransition();
   return (
     <select
+      aria-label="Vetting status"
       defaultValue={status}
       disabled={pending}
       onChange={(e) => start(() => setVettingStatus(staffId, e.target.value))}
-      className="rounded-xl border border-line px-3 py-2 text-sm font-semibold outline-none focus:border-primary disabled:opacity-60"
+      className="min-h-[44px] rounded-xl border border-line bg-white px-3 text-sm font-semibold focus:border-primary focus:outline-none disabled:opacity-60"
     >
       <option value="pending">Pending</option>
       <option value="in_progress">In progress</option>

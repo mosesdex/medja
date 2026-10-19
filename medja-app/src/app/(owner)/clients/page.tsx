@@ -34,12 +34,15 @@ export default async function ClientsPage({
         </Link>
       </header>
 
-      <form className="mb-4" action="/clients">
+      <form className="mb-4" action="/clients" role="search">
+        <label htmlFor="client-q" className="sr-only">Search clients</label>
         <input
+          id="client-q"
+          type="search"
           name="q"
           defaultValue={q ?? ""}
           placeholder="Search by name or phone…"
-          className="w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary"
+          className="field"
         />
       </form>
 
