@@ -19,6 +19,14 @@ export async function submitRating(
     p_stars: stars,
     p_comment: comment,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    // Map the RPC's reasons to words a client understands; never show raw DB text.
+    const msg = error.message.includes("not finished")
+      ? "You can rate this cleaning once it's finished."
+      : error.message.includes("unknown job")
+        ? "We couldn't find this cleaning. Check the link you were sent."
+        : "Couldn't send your rating. Check your connection and try again.";
+    return { ok: false, error: msg };
+  }
   return { ok: true };
 }

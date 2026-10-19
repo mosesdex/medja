@@ -8,13 +8,13 @@ const TONE: Record<string, { pill: string; text: string; dot: string }> = {
   commercial: { pill: "bg-violet-soft text-violet", text: "text-violet", dot: "bg-violet" },
   post_construction: { pill: "bg-amber-soft text-amber", text: "text-amber", dot: "bg-amber" },
   developer: { pill: "bg-amber-soft text-amber", text: "text-amber", dot: "bg-amber" },
-  booked: { pill: "bg-muted-bg text-muted", text: "text-muted", dot: "bg-muted" },
+  booked: { pill: "bg-muted-bg text-slate-600", text: "text-muted", dot: "bg-muted" },
   en_route: { pill: "bg-primary-soft text-primary", text: "text-primary", dot: "bg-primary" },
   in_progress: { pill: "bg-amber-soft text-amber", text: "text-amber", dot: "bg-amber" },
   done: { pill: "bg-accent-soft text-accent", text: "text-accent", dot: "bg-accent" },
   invoiced: { pill: "bg-primary-soft text-primary", text: "text-primary", dot: "bg-primary" },
   paid: { pill: "bg-accent-soft text-accent", text: "text-accent", dot: "bg-accent" },
-  draft: { pill: "bg-muted-bg text-muted", text: "text-muted", dot: "bg-muted" },
+  draft: { pill: "bg-muted-bg text-slate-600", text: "text-muted", dot: "bg-muted" },
   sent: { pill: "bg-primary-soft text-primary", text: "text-primary", dot: "bg-primary" },
   accepted: { pill: "bg-accent-soft text-accent", text: "text-accent", dot: "bg-accent" },
   balance_due: { pill: "bg-danger-soft text-danger", text: "text-danger", dot: "bg-danger" },
@@ -23,7 +23,7 @@ const TONE: Record<string, { pill: string; text: string; dot: string }> = {
   pending: { pill: "bg-amber-soft text-amber", text: "text-amber", dot: "bg-amber" },
   rejected: { pill: "bg-danger-soft text-danger", text: "text-danger", dot: "bg-danger" },
 };
-const FALLBACK = { pill: "bg-muted-bg text-muted", text: "text-muted", dot: "bg-muted" };
+const FALLBACK = { pill: "bg-muted-bg text-slate-600", text: "text-muted", dot: "bg-muted" };
 
 const LABELS: Record<string, string> = {
   post_construction: "Post-construction",

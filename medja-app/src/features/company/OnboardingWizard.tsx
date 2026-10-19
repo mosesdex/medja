@@ -127,8 +127,12 @@ export function OnboardingWizard() {
               Back
             </button>
           )}
+          {/* Distinct keys: if React reused one <button> and flipped its type to
+              "submit" mid-click, tapping Continue on step 2 would submit the form
+              and skip step 3. */}
           {step < TOTAL ? (
             <button
+              key="next"
               type="button"
               disabled={!canNext}
               onClick={() => setStep((s) => s + 1)}
@@ -138,6 +142,7 @@ export function OnboardingWizard() {
             </button>
           ) : (
             <button
+              key="submit"
               type="submit"
               disabled={pending}
               aria-busy={pending || undefined}

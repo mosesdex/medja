@@ -53,7 +53,7 @@ export default async function MoneyPage() {
       <div className="grid grid-cols-2 gap-3">
         <StatTile label={`Collected in ${monthName}`} value={formatNaira(collected)} tone="green" />
         <Link href="/money/overdue" className="rounded-2xl transition-opacity hover:opacity-90" aria-label={`Outstanding ${formatNaira(outstanding)}. Open receivables`}>
-          <StatTile label="Outstanding" value={formatNaira(outstanding)} tone="amber" />
+          <StatTile label="Outstanding" value={formatNaira(outstanding)} tone={outstanding > 0 ? "amber" : "default"} />
         </Link>
       </div>
 

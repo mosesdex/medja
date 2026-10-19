@@ -81,7 +81,7 @@ export function InvoiceForm({
 function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return (
     <div className={`flex justify-between py-1 ${strong ? "mt-1 border-t border-line pt-2 text-lg font-extrabold" : ""}`}>
-      <dt className={strong ? "" : "text-muted"}>{k}</dt>
+      <dt className={strong ? "" : "text-slate-600"}>{k}</dt>
       <dd className="money">{v}</dd>
     </div>
   );

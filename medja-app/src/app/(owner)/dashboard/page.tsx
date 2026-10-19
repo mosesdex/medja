@@ -46,7 +46,7 @@ export default async function DashboardPage() {
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
         {/* Money leads: Outstanding spans the phone row, then the two daily figures. */}
         <Link href="/money/overdue" className="col-span-2 rounded-2xl transition-opacity hover:opacity-90 md:col-span-1" aria-label={`Outstanding ${formatNaira(s.outstandingKobo)}. Open receivables`}>
-          <StatTile label="Outstanding" value={formatNaira(s.outstandingKobo)} tone="amber" />
+          <StatTile label="Outstanding" value={formatNaira(s.outstandingKobo)} tone={s.outstandingKobo > 0 ? "amber" : "default"} />
         </Link>
         <StatTile label="Jobs today" value={String(s.jobsToday.length)} />
         <StatTile label="Collected today" value={formatNaira(s.collectedTodayKobo)} tone="green" />

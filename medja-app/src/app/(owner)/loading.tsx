@@ -1,7 +1,7 @@
 /** Skeleton shown while an owner page loads (matches the page header + list layout). */
 export default function Loading() {
   return (
-    <div className="mx-auto max-w-4xl animate-pulse" aria-busy="true" aria-label="Loading">
+    <div className="mx-auto max-w-4xl animate-pulse" role="status" aria-busy="true" aria-label="Loading">
       <div className="flex items-center justify-between">
         <div className="h-8 w-40 rounded-lg bg-muted-bg" />
         <div className="h-11 w-32 rounded-full bg-muted-bg" />
