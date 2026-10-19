@@ -8,6 +8,7 @@ import { StatusControl } from "@/features/jobs/StatusControl";
 import { JobEditControls } from "@/features/jobs/JobEditControls";
 import { getJobPhotos } from "@/features/field/photos";
 import { waLink } from "@/lib/whatsapp";
+import { deriveRatingToken, ratingTokenHash } from "@/lib/rating-token";
 
 export default async function JobCardPage({
   params,
@@ -20,7 +21,7 @@ export default async function JobCardPage({
   const { data: job, error: jobError } = await supabase
     .from("jobs")
     .select(
-      "id, type, status, scheduled_at, value_kobo, notes, clients(name, phone), client_sites(label, address, access_note)",
+      "id, company_id, type, status, scheduled_at, value_kobo, notes, clients(name, phone), client_sites(label, address, access_note)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -73,6 +74,22 @@ export default async function JobCardPage({
 
   const isDone = ["done", "invoiced", "paid"].includes(job.status);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+
+  // Secret rating link (migration 0025): derive the token, record its hash so the
+  // public rating page accepts it, and only include the link if that worked.
+  // RLS lets owners and supervisors write it; for anyone else the link is left out.
+  let rateUrl: string | null = null;
+  const linkSecret = process.env.AUTH_JWT_SECRET;
+  if (isDone && appUrl && linkSecret) {
+    const token = deriveRatingToken(linkSecret, id);
+    const { error: tokenError } = await supabase
+      .from("job_rating_tokens")
+      .upsert(
+        { job_id: id, company_id: (job as { company_id: string }).company_id, token_hash: ratingTokenHash(token) },
+        { onConflict: "job_id" },
+      );
+    if (!tokenError) rateUrl = `${appUrl}/rate/${token}`;
+  }
   const wa =
     client?.phone &&
     waLink(
@@ -82,7 +99,7 @@ export default async function JobCardPage({
             (afterPhotos.length
               ? `\n\nAfter photos:\n${afterPhotos.map((p) => p.url).join("\n")}`
               : "") +
-            (appUrl ? `\n\nPlease rate us: ${appUrl}/rate/${id}` : "")
+            (rateUrl ? `\n\nPlease rate us: ${rateUrl}` : "")
         : `Hello ${client.name}, this is an update on your cleaning job scheduled ${when}.`,
     );
 

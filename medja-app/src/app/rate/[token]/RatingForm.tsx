@@ -5,7 +5,7 @@ import { submitRating } from "./actions";
 
 const WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
-export function RatingForm({ jobId }: { jobId: string }) {
+export function RatingForm({ token }: { token: string }) {
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState("");
   const [done, setDone] = useState(false);
@@ -28,7 +28,7 @@ export function RatingForm({ jobId }: { jobId: string }) {
     }
     setPending(true);
     setError(null);
-    const res = await submitRating(jobId, stars, comment);
+    const res = await submitRating(token, stars, comment);
     setPending(false);
     if (res.ok) setDone(true);
     else setError(res.error ?? "Something went wrong. Please try again.");

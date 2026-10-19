@@ -33,7 +33,7 @@ Date: 2026-10-18. Owner: Dex. Rule: **everything runs on Dex's own AWS account. 
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://db.<domain>` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key of the self-hosted stack |
 | `SUPABASE_SERVICE_ROLE_KEY` | service-role key of the stack (server only) |
-| `AUTH_JWT_SECRET` | the stack's JWT secret (server only) |
+| `AUTH_JWT_SECRET` | the stack's JWT secret (server only). Also derives clients' rating links (migration 0025): rotating it makes rating links already sent stop working. |
 | `NEXT_PUBLIC_APP_URL` | `https://app.<domain>` |
 | `DEXMAIL_URL` | `https://mail.<domain>` |
 | `DEXMAIL_API_KEY` | DexMail `dxk_…` key, sender role (server only) |

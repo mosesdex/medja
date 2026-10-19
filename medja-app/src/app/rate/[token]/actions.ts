@@ -1,21 +1,25 @@
 "use server";
 
 import { createServerClient } from "@/lib/supabase/server";
+import { looksLikeRatingToken } from "@/lib/rating-token";
 
 export interface RateResult {
   ok: boolean;
   error?: string;
 }
 
-/** Public: submit a 1-5 star rating for a job via the security-definer RPC. */
+/** Public: submit a 1-5 star rating via the security-definer RPC, keyed by the link's secret token. */
 export async function submitRating(
-  jobId: string,
+  token: string,
   stars: number,
   comment: string,
 ): Promise<RateResult> {
+  if (!looksLikeRatingToken(token)) {
+    return { ok: false, error: "We couldn't find this cleaning. Check the link you were sent." };
+  }
   const supabase = await createServerClient();
   const { error } = await supabase.rpc("submit_rating", {
-    p_job_id: jobId,
+    p_token: token,
     p_stars: stars,
     p_comment: comment,
   });
