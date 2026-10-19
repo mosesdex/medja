@@ -3,14 +3,17 @@
 -- submit_rating (0016) inserted a new row on every submit, so anyone holding a
 -- job's rating link could post it again and again and skew the averages in
 -- Reports and on staff profiles. It also accepted ratings for jobs that hadn't
--- happened yet. Now a resubmit updates the client's existing rating instead.
+-- happened yet. Now the first rating for a finished job stands: it is
+-- write-once, so whoever else holds the link can't overwrite the client's
+-- genuine rating either. (Someone holding the link could still rate before the
+-- client does; a per-job secret rating token would close that gap.)
 
--- Keep the most recent rating where a job already has several.
+-- Keep the first rating where a job already has several (first one stands).
 delete from public.ratings r
-using public.ratings newer
+using public.ratings older
 where r.job_id is not null
-  and newer.job_id = r.job_id
-  and (newer.created_at, newer.id) > (r.created_at, r.id);
+  and older.job_id = r.job_id
+  and (older.created_at, older.id) < (r.created_at, r.id);
 
 create unique index if not exists ratings_job_unique on public.ratings(job_id);
 
@@ -45,10 +48,8 @@ begin
 
   insert into public.ratings (company_id, job_id, staff_id, stars, comment)
   values (v_company, p_job_id, v_staff, p_stars, nullif(trim(p_comment), ''))
-  on conflict (job_id) do update
-    set stars = excluded.stars,
-        comment = excluded.comment,
-        created_at = now();
+  on conflict (job_id) do nothing;
+  if not found then raise exception 'already rated'; end if;
 end;
 $$;
 grant execute on function public.submit_rating(uuid, int, text) to anon, authenticated;
