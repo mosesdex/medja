@@ -1,30 +1,69 @@
-@import url("https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg: #f8fafc;
-}
+/* Tokens and patterns: docs/design/medja-design-system.md */
 
-body {
-  background: var(--bg);
-  color: #0f172a;
-  font-family: "Open Sans", system-ui, sans-serif;
-}
-
-h1, h2, h3, h4 {
-  font-family: "Poppins", sans-serif;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-page text-ink antialiased;
+    font-family: var(--font-sans), system-ui, sans-serif;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display tracking-tight;
+    text-wrap: balance;
+  }
+  /* Visible keyboard focus everywhere; mouse clicks don't show it. */
+  :focus-visible {
+    outline: 2px solid theme("colors.primary.DEFAULT");
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 @layer components {
+  /* Buttons: 44px tall (touch), clear pressed / hover / disabled states. */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-primary { @apply btn bg-primary text-white hover:bg-primary-dark; }
-  .btn-green { @apply btn bg-accent text-white; }
-  .btn-outline { @apply btn border-[1.5px] border-line bg-white text-ink hover:border-primary hover:text-primary; }
-  .card { @apply rounded-2xl border border-line bg-white shadow-card; }
-  .badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-bold; }
+  .btn-primary { @apply btn bg-primary text-white hover:bg-primary-dark active:bg-primary-dark; }
+  .btn-secondary { @apply btn bg-primary-soft text-primary hover:bg-blue-100; }
+  .btn-outline { @apply btn border border-line bg-white text-ink hover:border-primary hover:text-primary; }
+  .btn-danger { @apply btn border border-line bg-white text-danger hover:bg-danger-soft; }
+  /* Kept for existing markup: green text on a soft tint (white-on-green fails contrast). */
+  .btn-green { @apply btn bg-accent-soft text-accent hover:bg-emerald-100; }
+  .btn-sm { @apply min-h-[36px] px-3 py-1.5 text-sm; }
+
+  /* Surfaces: border, no shadow (spec). */
+  .card { @apply rounded-2xl border border-line bg-white; }
+
+  /* Fields: label above, 44px input, focus via border + :focus-visible ring. */
+  .label { @apply mb-1.5 block text-[13px] font-semibold text-ink; }
+  .field {
+    @apply block min-h-[44px] w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-primary focus:outline-none;
+  }
+  .hint { @apply mt-1.5 text-[13px] text-muted; }
+
+  .badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-bold; }
   .money { font-variant-numeric: tabular-nums; }
+
+  /* Inset grouped list: rows separated by hairlines inside one rounded block. */
+  .list { @apply divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white; }
+  .list-row { @apply flex min-h-[60px] items-center gap-3 px-4 py-3 transition-colors hover:bg-muted-bg/60; }
+
+  .section-title { @apply mb-2 mt-6 flex items-baseline justify-between text-[17px] font-extrabold; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
 }
