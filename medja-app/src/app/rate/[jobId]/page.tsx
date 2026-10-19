@@ -8,22 +8,26 @@ export default async function RatePage({
 }) {
   const { jobId } = await params;
   const supabase = await createServerClient();
-  const { data } = await supabase.rpc("job_for_rating", { p_job_id: jobId });
+  const { data, error } = await supabase.rpc("job_for_rating", { p_job_id: jobId });
+  if (error) throw new Error("Couldn't load this page. Check your connection and try again.");
   const clientName = (data as { client_name: string }[] | null)?.[0]?.client_name;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-6 py-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10 sm:px-6">
       <div className="text-center">
-        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary font-display text-2xl font-bold text-white">
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-2xl font-extrabold text-white"
+        >
           M
         </div>
-        <h1 className="font-display text-2xl font-bold">
+        <h1 className="text-3xl font-extrabold leading-tight">
           {clientName ? `Hi ${clientName}` : "Rate your cleaning"}
         </h1>
-        <p className="text-sm text-muted">Tell us how we did.</p>
+        <p className="mt-2 text-[15px] text-muted">Tell us how we did. It takes a few seconds.</p>
       </div>
       <RatingForm jobId={jobId} />
-      <p className="text-center text-xs text-muted">Powered by Medja</p>
+      <p className="text-center text-[13px] text-muted">Powered by Medja</p>
     </main>
   );
 }

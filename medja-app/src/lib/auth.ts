@@ -65,6 +65,8 @@ export async function requireMember(): Promise<Member> {
 /** Requires the caller to hold one of the given roles. */
 export async function requireRole(...roles: Role[]): Promise<Member> {
   const member = await requireMember();
-  if (!roles.includes(member.role)) redirect("/dashboard");
+  // Send the user to their own home, never to a page they're also barred from:
+  // a cleaner bounced to /dashboard (owner-only) used to redirect forever.
+  if (!roles.includes(member.role)) redirect(member.role === "cleaner" ? "/my-jobs" : "/dashboard");
   return member;
 }

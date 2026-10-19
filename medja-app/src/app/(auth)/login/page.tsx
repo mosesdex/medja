@@ -53,40 +53,54 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10 sm:px-6">
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary font-display text-xl font-bold text-white">
+        <div
+          aria-hidden="true"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-xl font-extrabold text-white"
+        >
           M
         </div>
-        <span className="font-display text-2xl font-bold">Medja</span>
+        <span className="text-2xl font-extrabold">Medja</span>
       </div>
 
       {sent ? (
         <form onSubmit={verify} className="card flex flex-col gap-4 p-6">
           <div>
-            <h1 className="font-display text-lg font-semibold">Enter your code</h1>
-            <p className="text-sm text-muted">
-              We sent a 6-digit code to <b>{email}</b>.
+            <h1 className="text-2xl font-extrabold">Enter your code</h1>
+            <p className="mt-1 text-[15px] text-muted">
+              We sent a 6-digit code to <span className="break-words font-semibold text-ink">{email}</span>.
             </p>
           </div>
-          <label className="text-sm font-semibold">
-            Code
+          <div>
+            <label htmlFor="login-code" className="label">6-digit code</label>
             <input
+              id="login-code"
+              name="code"
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               autoComplete="one-time-code"
               maxLength={6}
               required
               autoFocus
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              placeholder="123456"
-              className="mt-1 w-full rounded-xl border border-line px-4 py-3 text-center text-2xl tracking-[0.4em] outline-none focus:border-primary"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "login-code-hint login-error" : "login-code-hint"}
+              className="field money text-center text-2xl font-bold tracking-[0.4em]"
             />
-          </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
+            <p id="login-code-hint" className="hint">Check your inbox and spam folder.</p>
+          </div>
+          {error && (
+            <p id="login-error" role="alert" className="text-[15px] font-semibold text-danger">
+              {error}
+            </p>
+          )}
           <button
             type="submit"
             disabled={loading || code.length !== 6}
+            aria-busy={loading || undefined}
             className="btn-primary w-full disabled:opacity-60"
           >
             {loading ? "Checking…" : "Sign in"}
@@ -98,7 +112,7 @@ export default function LoginPage() {
               setCode("");
               setError(null);
             }}
-            className="text-sm text-muted underline"
+            className="btn-outline w-full"
           >
             Use a different email
           </button>
@@ -106,26 +120,39 @@ export default function LoginPage() {
       ) : (
         <form onSubmit={sendCode} className="card flex flex-col gap-4 p-6">
           <div>
-            <h1 className="font-display text-lg font-semibold">Sign in</h1>
-            <p className="text-sm text-muted">
-              Enter your email — we&apos;ll send a 6-digit code.
+            <h1 className="text-2xl font-extrabold">Sign in</h1>
+            <p className="mt-1 text-[15px] text-muted">
+              Enter your email and we&apos;ll send you a 6-digit code. No password needed.
             </p>
           </div>
-          <label className="text-sm font-semibold">
-            Email
+          <div>
+            <label htmlFor="login-email" className="label">Email</label>
             <input
+              id="login-email"
+              name="email"
               type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.com"
-              className="mt-1 w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "login-error" : undefined}
+              className="field"
             />
-          </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
+          </div>
+          {error && (
+            <p id="login-error" role="alert" className="text-[15px] font-semibold text-danger">
+              {error}
+            </p>
+          )}
           <button
             type="submit"
             disabled={loading}
+            aria-busy={loading || undefined}
             className="btn-primary w-full disabled:opacity-60"
           >
             {loading ? "Sending…" : "Send code"}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
-import { Badge, Naira } from "@/components/ui";
+import { Naira, PageHeader, SectionTitle, StatusText, labelFor } from "@/components/ui";
 import { Checklist } from "@/features/jobs/Checklist";
 import { AssignControl } from "@/features/dispatch/AssignControl";
 import { StatusControl } from "@/features/jobs/StatusControl";
@@ -17,29 +17,33 @@ export default async function JobCardPage({
   const { id } = await params;
   const supabase = await createServerClient();
 
-  const { data: job } = await supabase
+  const { data: job, error: jobError } = await supabase
     .from("jobs")
     .select(
       "id, type, status, scheduled_at, value_kobo, notes, clients(name, phone), client_sites(label, address, access_note)",
     )
     .eq("id", id)
     .maybeSingle();
+  if (jobError) throw new Error("Couldn't load this job. Check your connection and try again.");
   if (!job) notFound();
 
-  const { data: items } = await supabase
+  const { data: items, error: itemsError } = await supabase
     .from("job_checklist_items")
     .select("id, label, done")
     .eq("job_id", id)
     .order("position");
 
-  const { data: allStaff } = await supabase
+  const { data: allStaff, error: staffError } = await supabase
     .from("staff_profiles")
     .select("id, name")
     .order("name");
-  const { data: assigned } = await supabase
+  const { data: assigned, error: assignedError } = await supabase
     .from("job_assignments")
     .select("staff_id")
     .eq("job_id", id);
+  if (itemsError || staffError || assignedError) {
+    throw new Error("Couldn't load this job. Check your connection and try again.");
+  }
   const assignedIds = (assigned ?? []).map((a) => a.staff_id as string);
 
   const photos = await getJobPhotos(id);
@@ -82,32 +86,55 @@ export default async function JobCardPage({
         : `Hello ${client.name}, this is an update on your cleaning job scheduled ${when}.`,
     );
 
+  // One clear next action: move the job on while it's live; invoice it once it's done.
+  const invoiceIsNext = job.status === "done";
+  const waLabel = isDone ? "Send completion on WhatsApp" : "WhatsApp client";
+
   return (
     <div className="mx-auto max-w-2xl">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/jobs" className="btn-outline px-3 py-2">←</Link>
-        <h1 className="flex-1 font-display text-lg font-bold">Job card</h1>
-        <Badge value={job.status} />
-      </header>
+      <PageHeader
+        back={{ href: "/jobs", label: "Jobs" }}
+        title={client?.name ?? "Job"}
+        subtitle={
+          <>
+            {labelFor(job.type)} · {when} · <StatusText value={job.status} className="text-[15px]" />
+          </>
+        }
+      />
 
-      <div className="card mb-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="font-display text-base font-semibold">{client?.name}</div>
-            <div className="text-sm text-muted">{site?.label ?? "No site set"}</div>
-          </div>
-          <Badge value={job.type} />
+      <div className="no-print mb-6 flex flex-col gap-2">
+        <StatusControl jobId={id} status={job.status} />
+        {invoiceIsNext ? (
+          <Link href={`/money/invoices/new?job=${id}`} className="btn-primary w-full">
+            Create invoice
+          </Link>
+        ) : null}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {wa && (
+            <a href={wa} target="_blank" rel="noopener" className="btn-outline flex-1">
+              {waLabel}
+              <span className="sr-only"> (opens WhatsApp)</span>
+            </a>
+          )}
+          {!invoiceIsNext ? (
+            <Link href={`/money/invoices/new?job=${id}`} className="btn-outline flex-1">
+              Create invoice
+            </Link>
+          ) : null}
         </div>
-        <dl className="mt-3 divide-y divide-line text-sm">
-          <Row k="When" v={when} />
-          {site?.address && <Row k="Address" v={site.address} />}
-          {site?.access_note && <Row k="Access" v={site.access_note} />}
-          <Row k="Value" v={<Naira kobo={job.value_kobo} />} />
-          {job.notes && <Row k="Notes" v={job.notes} />}
-        </dl>
       </div>
 
-      <div className="mb-3">
+      <SectionTitle title="Details" />
+      <dl className="list">
+        <Row k="When" v={when} />
+        <Row k="Site" v={site?.label ?? "No site set"} />
+        {site?.address && <Row k="Address" v={site.address} />}
+        {site?.access_note && <Row k="Access" v={site.access_note} />}
+        <Row k="Value" v={<Naira kobo={job.value_kobo} />} />
+        {job.notes && <Row k="Notes" v={job.notes} />}
+      </dl>
+
+      <div className="mt-6">
         <AssignControl
           jobId={id}
           allStaff={(allStaff ?? []) as { id: string; name: string }[]}
@@ -115,53 +142,56 @@ export default async function JobCardPage({
         />
       </div>
 
-      {items && items.length > 0 && <Checklist jobId={id} items={items} />}
-
-      {photos.length > 0 && (
-        <div className="card mt-3 p-4">
-          <h3 className="mb-2 font-display text-sm font-semibold">Photos</h3>
-          {beforePhotos.length > 0 && (
-            <>
-              <div className="mb-1 text-xs font-semibold text-muted">Before</div>
-              <div className="mb-3 grid grid-cols-3 gap-2">
-                {beforePhotos.map((p, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={i} src={p.url} alt="before" className="aspect-square w-full rounded-lg object-cover" />
-                ))}
-              </div>
-            </>
-          )}
-          {afterPhotos.length > 0 && (
-            <>
-              <div className="mb-1 text-xs font-semibold text-muted">After</div>
-              <div className="grid grid-cols-3 gap-2">
-                {afterPhotos.map((p, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={i} src={p.url} alt="after" className="aspect-square w-full rounded-lg object-cover" />
-                ))}
-              </div>
-            </>
-          )}
+      {items && items.length > 0 && (
+        <div className="mt-6">
+          <Checklist jobId={id} items={items} />
         </div>
       )}
 
-      <div className="mt-3">
-        <StatusControl jobId={id} status={job.status} />
-      </div>
+      {photos.length > 0 && (
+        <section>
+          <SectionTitle title="Photos" />
+          <div className="card p-4">
+            {beforePhotos.length > 0 && (
+              <>
+                <h3 className="mb-2 text-[13px] font-semibold text-muted">Before</h3>
+                <div className={`grid grid-cols-3 gap-2 ${afterPhotos.length ? "mb-4" : ""}`}>
+                  {beforePhotos.map((p, i) => (
+                    <a key={i} href={p.url} target="_blank" rel="noopener" className="block rounded-lg">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.url}
+                        alt={`Before photo ${i + 1}, ${client?.name ?? "job"}`}
+                        className="aspect-square w-full rounded-lg object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
+            {afterPhotos.length > 0 && (
+              <>
+                <h3 className="mb-2 text-[13px] font-semibold text-muted">After</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {afterPhotos.map((p, i) => (
+                    <a key={i} href={p.url} target="_blank" rel="noopener" className="block rounded-lg">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.url}
+                        alt={`After photo ${i + 1}, ${client?.name ?? "job"}`}
+                        className="aspect-square w-full rounded-lg object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
-      <div className="mt-3">
+      <div className="no-print mt-6">
         <JobEditControls jobId={id} scheduledLocal={scheduledLocal} notes={job.notes ?? ""} />
-      </div>
-
-      <div className="mt-3 flex gap-2">
-        {wa && (
-          <a href={wa} target="_blank" rel="noopener" className="btn-outline flex-1">
-            {isDone ? "Send completion" : "WhatsApp client"}
-          </a>
-        )}
-        <Link href={`/money/invoices/new?job=${id}`} className="btn-primary flex-1">
-          Create invoice
-        </Link>
       </div>
     </div>
   );
@@ -169,9 +199,9 @@ export default async function JobCardPage({
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 py-2">
-      <dt className="text-muted">{k}</dt>
-      <dd className="text-right font-semibold">{v}</dd>
+    <div className="flex min-h-[52px] items-start justify-between gap-4 px-4 py-3">
+      <dt className="shrink-0 text-[15px] text-muted">{k}</dt>
+      <dd className="min-w-0 break-words text-right text-[15px] font-semibold">{v}</dd>
     </div>
   );
 }

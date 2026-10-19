@@ -8,15 +8,12 @@ export function BookingForm({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const field =
-    "mt-1 w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary";
-
   if (done) {
     return (
-      <div className="card p-6 text-center">
-        <div className="font-display text-lg font-semibold text-accent">Booking received ✓</div>
-        <p className="mt-2 text-sm text-muted">
-          Thank you — the cleaning company will confirm your appointment shortly.
+      <div className="card p-6 text-center" role="status">
+        <h2 className="text-xl font-extrabold text-accent">Booking received</h2>
+        <p className="mt-2 text-[15px] text-muted">
+          Thank you. The cleaning company will confirm your appointment shortly on WhatsApp.
         </p>
       </div>
     );
@@ -31,36 +28,66 @@ export function BookingForm({ slug }: { slug: string }) {
         const res = await submitBooking(slug, new FormData(e.currentTarget));
         setPending(false);
         if (res.ok) setDone(true);
-        else setError(res.error ?? "Something went wrong");
+        else setError(res.error ?? "Something went wrong. Please try again.");
       }}
-      className="card flex flex-col gap-4 p-5"
+      className="card flex flex-col gap-4 p-5 sm:p-6"
+      aria-describedby={error ? "booking-error" : undefined}
     >
-      <label className="text-sm font-semibold">
-        Your name
-        <input name="name" required className={field} />
-      </label>
-      <label className="text-sm font-semibold">
-        Phone (WhatsApp)
-        <input name="phone" type="tel" required className={field} placeholder="0803…" />
-      </label>
-      <label className="text-sm font-semibold">
-        Service
-        <select name="type" className={field} defaultValue="residential">
+      <div>
+        <label htmlFor="bk-name" className="label">Your name</label>
+        <input id="bk-name" name="name" required autoComplete="name" className="field" />
+      </div>
+      <div>
+        <label htmlFor="bk-phone" className="label">Phone number (WhatsApp)</label>
+        <input
+          id="bk-phone"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          required
+          className="field"
+          placeholder="0803 123 4567"
+          aria-describedby="bk-phone-hint"
+        />
+        <p id="bk-phone-hint" className="hint">We&apos;ll send your confirmation here.</p>
+      </div>
+      <div>
+        <label htmlFor="bk-type" className="label">Service</label>
+        <select id="bk-type" name="type" className="field" defaultValue="residential">
           <option value="residential">Home / residential</option>
           <option value="commercial">Office / commercial</option>
           <option value="post_construction">Post-construction</option>
         </select>
-      </label>
-      <label className="text-sm font-semibold">
-        Preferred date & time
-        <input name="when" type="datetime-local" required className={field} />
-      </label>
-      <label className="text-sm font-semibold">
-        Anything we should know?
-        <input name="note" className={field} placeholder="Address, number of rooms…" />
-      </label>
-      {error && <p className="text-sm text-danger">{error}</p>}
-      <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">
+      </div>
+      <div>
+        <label htmlFor="bk-when" className="label">Preferred date and time</label>
+        <input id="bk-when" name="when" type="datetime-local" required className="field" />
+      </div>
+      <div>
+        <label htmlFor="bk-note" className="label">
+          Anything we should know? <span className="font-normal text-muted">(optional)</span>
+        </label>
+        <input
+          id="bk-note"
+          name="note"
+          className="field"
+          placeholder="Address, number of rooms…"
+          aria-describedby="bk-note-hint"
+        />
+        <p id="bk-note-hint" className="hint">For example your address and how many rooms.</p>
+      </div>
+      {error && (
+        <p id="booking-error" role="alert" className="text-[15px] font-semibold text-danger">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={pending}
+        aria-busy={pending || undefined}
+        className="btn-primary min-h-[48px] w-full text-base disabled:cursor-wait disabled:opacity-60"
+      >
         {pending ? "Sending…" : "Request booking"}
       </button>
     </form>
