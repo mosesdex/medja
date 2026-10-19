@@ -26,7 +26,7 @@ export async function checkEvent(
   if (!member) throw new Error("No company");
   const supabase = await createServerClient();
 
-  await supabase.from("job_events").insert({
+  const { error } = await supabase.from("job_events").insert({
     company_id: member.companyId,
     job_id: jobId,
     staff_id: await currentStaffId(member.companyId),
@@ -35,16 +35,20 @@ export async function checkEvent(
     lng: coords?.lng ?? null,
     located: coords != null,
   });
+  if (error) throw new Error("Couldn't save that. Check your connection and try again.");
 
   if (type === "check_in") {
-    await supabase.from("jobs").update({ status: "in_progress" }).eq("id", jobId);
+    const { error: e } = await supabase.from("jobs").update({ status: "in_progress" }).eq("id", jobId);
+    if (e) throw new Error("Checked in, but the job status didn't update. Try again.");
   }
   revalidatePath(`/my-jobs/${jobId}`);
+  revalidatePath("/my-jobs");
 }
 
 export async function completeJob(jobId: string) {
   const supabase = await createServerClient();
-  await supabase.from("jobs").update({ status: "done" }).eq("id", jobId);
+  const { error } = await supabase.from("jobs").update({ status: "done" }).eq("id", jobId);
+  if (error) throw new Error("Couldn't finish the job. Check your connection and try again.");
   revalidatePath(`/my-jobs/${jobId}`);
   revalidatePath("/my-jobs");
 }

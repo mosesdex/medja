@@ -26,12 +26,12 @@ export function Checklist({ jobId, items }: { jobId: string; items: Item[] }) {
   return (
     <div className="card p-4">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="font-display text-sm font-semibold">Checklist</h3>
+        <h2 className="text-[17px] font-extrabold">Checklist</h2>
         <span className="text-xs font-bold text-muted">
           {done}/{state.length} done
         </span>
       </div>
-      <div className="mb-3 h-2 overflow-hidden rounded-full bg-muted-bg">
+      <div className="mb-3 h-2 overflow-hidden rounded-full bg-muted-bg" role="progressbar" aria-label="Checklist progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div
           className="h-full rounded-full bg-accent transition-all"
           style={{ width: `${pct}%` }}
@@ -40,18 +40,22 @@ export function Checklist({ jobId, items }: { jobId: string; items: Item[] }) {
       {state.map((i) => (
         <button
           key={i.id}
+          type="button"
+          role="checkbox"
+          aria-checked={i.done}
           onClick={() => toggle(i.id)}
-          className="flex w-full items-center gap-3 border-b border-line py-3 text-left last:border-none"
+          className="flex min-h-[48px] w-full items-center gap-3 border-b border-line py-3 text-left last:border-none"
         >
           <span
             className={`flex h-6 w-6 flex-none items-center justify-center rounded-lg border-2 text-white transition ${
               i.done ? "border-accent bg-accent" : "border-line"
             }`}
+            aria-hidden="true"
           >
             {i.done && "✓"}
           </span>
           <span
-            className={`flex-1 text-sm font-semibold ${
+            className={`flex-1 text-[15px] font-semibold ${
               i.done ? "text-muted line-through" : ""
             }`}
           >

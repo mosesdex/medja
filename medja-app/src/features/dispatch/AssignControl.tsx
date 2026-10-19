@@ -23,7 +23,7 @@ export function AssignControl({
 
   return (
     <div className="card p-4">
-      <h3 className="mb-2 font-display text-sm font-semibold">Team</h3>
+      <h2 className="mb-2 text-[17px] font-extrabold">Team</h2>
       <div className="mb-2 flex flex-wrap gap-2">
         {assigned.length === 0 && (
           <span className="text-sm text-muted">No one assigned yet.</span>
@@ -32,22 +32,25 @@ export function AssignControl({
           <button
             key={s.id}
             disabled={pending}
-            onClick={() => start(() => unassignStaff(jobId, s.id))}
-            className="badge bg-primary-soft text-primary"
-            title="Tap to remove"
+            onClick={() => {
+              if (window.confirm(`Remove ${s.name} from this job?`)) start(() => unassignStaff(jobId, s.id));
+            }}
+            aria-label={`Remove ${s.name} from this job`}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-primary-soft px-3 text-sm font-semibold text-primary hover:bg-blue-100 disabled:opacity-50"
           >
-            {s.name} ✕
+            {s.name} <span aria-hidden="true">✕</span>
           </button>
         ))}
       </div>
       {available.length > 0 && (
         <select
+          aria-label="Assign staff to this job"
           defaultValue=""
           disabled={pending}
           onChange={(e) => {
             if (e.target.value) start(() => assignStaff(jobId, e.target.value));
           }}
-          className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-primary"
+          className="field"
         >
           <option value="">+ Assign staff…</option>
           {available.map((s) => (

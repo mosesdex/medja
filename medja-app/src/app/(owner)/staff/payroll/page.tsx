@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { runPayroll } from "@/features/payroll/actions";
-import { Naira, EmptyState } from "@/components/ui";
+import { Naira, EmptyState, PageHeader } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export default async function PayrollPage() {
   const supabase = await createServerClient();
@@ -15,22 +15,16 @@ export default async function PayrollPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <header className="mb-4 flex items-center gap-3">
-        <Link href="/staff" className="btn-outline px-3 py-2">←</Link>
-        <h1 className="font-display text-xl font-bold">Payroll</h1>
-      </header>
+      <PageHeader back={{ href: "/staff", label: "Staff" }} title="Payroll" subtitle="Pay is worked out from each person's completed jobs and rate." />
 
-      <form action={runPayroll} className="card mb-4 flex items-end gap-3 p-4">
-        <label className="flex-1 text-sm font-semibold">
-          Month
-          <input
-            name="month"
-            type="month"
-            defaultValue={thisMonth}
-            className="mt-1 w-full rounded-xl border border-line px-4 py-3 text-base outline-none focus:border-primary"
-          />
-        </label>
-        <button className="btn-primary">Run payroll</button>
+      <form action={runPayroll} className="card mb-6 flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <label htmlFor="pay-month" className="label">Month</label>
+          <input id="pay-month" name="month" type="month" defaultValue={thisMonth} className="field" required />
+        </div>
+        <SubmitButton pendingLabel="Running…" confirm="Run payroll for this month? It records what each staff member is owed.">
+          Run payroll
+        </SubmitButton>
       </form>
 
       {!runs?.length ? (
@@ -43,12 +37,12 @@ export default async function PayrollPage() {
                 <div className="font-bold">
                   {new Date(r.period_start).toLocaleDateString("en-NG", { month: "long", year: "numeric" })}
                 </div>
-                <span className="font-display font-bold text-accent money"><Naira kobo={r.total_kobo} /></span>
+                <span className="text-lg font-extrabold text-accent"><Naira kobo={r.total_kobo} /></span>
               </div>
               <div className="divide-y divide-line text-sm">
                 {(r.payroll_items as unknown as { staff_id: string; jobs_count: number; amount_kobo: number; staff_profiles: { name: string } | null }[]).map((it, idx) => (
-                  <div key={idx} className="flex justify-between py-1.5">
-                    <span>{it.staff_profiles?.name ?? "Staff"} · {it.jobs_count} jobs</span>
+                  <div key={idx} className="flex justify-between gap-3 py-2 text-[15px]">
+                    <span>{it.staff_profiles?.name ?? "Staff"} · {it.jobs_count} job{it.jobs_count === 1 ? "" : "s"}</span>
                     <Naira kobo={it.amount_kobo} />
                   </div>
                 ))}
