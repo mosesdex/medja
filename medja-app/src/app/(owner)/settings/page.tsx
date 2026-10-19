@@ -1,12 +1,13 @@
 import { createServerClient } from "@/lib/supabase/server";
-import { getMember } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { setCompanySlug, updateCompanyProfile } from "@/features/company/actions";
 import { SeedButton } from "@/features/company/SeedButton";
 import { PLANS, isTrialExpired, type PlanTier } from "@/features/billing/plans";
 import { formatNaira } from "@/lib/money";
 
 export default async function SettingsPage() {
-  const member = await getMember();
+  // Settings change company-wide details and billing: owners only.
+  const member = await requireRole("owner");
   const supabase = await createServerClient();
   const { data: company } = await supabase
     .from("companies")
