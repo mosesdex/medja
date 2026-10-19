@@ -1,133 +1,190 @@
 import { useEffect, useState } from "react";
-import { View, Text, ScrollView, Platform, Pressable, StyleSheet } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { router } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View, Text, Platform, Pressable, StyleSheet } from "react-native";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { c } from "@/lib/theme";
-import { Card, Btn, Field } from "@/components/ui";
+import { useLoad, must, friendly } from "@/lib/useLoad";
+import { c, JOB_TYPES } from "@/lib/theme";
 import { toKobo } from "@/lib/money";
 import { DEFAULT_CHECKLISTS } from "@/features/jobs/checklists";
-
-const TYPES = [
-  { v: "residential", l: "Residential" },
-  { v: "commercial", l: "Commercial" },
-  { v: "post_construction", l: "Post-const." },
-];
+import { Button, ChoiceChips, DataState, EmptyState, FormSection, Screen, SearchSelect, TextField, useToast } from "@/components/ui";
 
 interface Client { id: string; name: string; client_sites: { id: string; label: string }[] }
+type JobType = (typeof JOB_TYPES)[number]["value"];
+
+/** Next whole hour, so the default isn't "right now, 15:54". */
+function nextHour(): Date {
+  const d = new Date();
+  d.setHours(d.getHours() + 1, 0, 0, 0);
+  return d;
+}
 
 export default function NewJob() {
   const { member } = useAuth();
-  const [clients, setClients] = useState<Client[]>([]);
-  const [clientId, setClientId] = useState("");
-  const [siteId, setSiteId] = useState("");
-  const [type, setType] = useState("residential");
-  const [when, setWhen] = useState(new Date());
-  const [showPicker, setShowPicker] = useState(false);
+  const toast = useToast();
+  const params = useLocalSearchParams<{ client?: string }>();
+  const [clientId, setClientId] = useState<string | null>(params.client ?? null);
+  const [siteId, setSiteId] = useState<string | null>(null);
+  const [type, setType] = useState<JobType>("residential");
+  const [when, setWhen] = useState(nextHour);
   const [naira, setNaira] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    supabase.from("clients").select("id, name, client_sites(id, label)").order("name").then(({ data }) => {
-      const cs = (data as unknown as Client[]) ?? [];
-      setClients(cs);
-      if (cs[0]) setClientId(cs[0].id);
-    });
-  }, []);
+  const state = useLoad(async () =>
+    (must(await supabase.from("clients").select("id, name, client_sites(id, label)").order("name"), "clients") ?? []) as unknown as Client[],
+  );
 
-  const sites = clients.find((c) => c.id === clientId)?.client_sites ?? [];
+  const clients = state.data ?? [];
+  const sites = clients.find((x) => x.id === clientId)?.client_sites ?? [];
+
+  // A client with one site: pick it for them.
+  useEffect(() => {
+    setSiteId(sites.length === 1 ? sites[0].id : null);
+  }, [clientId, sites.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const value = naira.replace(/[^\d.]/g, "");
+  const valueError = naira && !Number(value) ? "Enter an amount in naira, e.g. 55000" : null;
 
   async function save() {
-    if (!clientId) { setError("Pick a client."); return; }
-    setLoading(true); setError(null);
-    const { data: job, error } = await supabase.from("jobs").insert({
-      company_id: member!.companyId, client_id: clientId, site_id: siteId || null,
-      type, scheduled_at: when.toISOString(), value_kobo: naira ? toKobo(Number(naira)) : null,
-    }).select("id").single();
-    if (error) { setLoading(false); setError(error.message); return; }
-    const items = (DEFAULT_CHECKLISTS[type] ?? []).map((label, i) => ({
-      company_id: member!.companyId, job_id: (job as { id: string }).id, label, position: i,
-    }));
-    if (items.length) await supabase.from("job_checklist_items").insert(items);
-    setLoading(false);
-    router.replace(`/jobs/${(job as { id: string }).id}`);
+    if (!clientId) { setError("Pick who the job is for."); return; }
+    if (valueError) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const { data: job, error: e } = await supabase.from("jobs").insert({
+        company_id: member!.companyId, client_id: clientId, site_id: siteId,
+        type, scheduled_at: when.toISOString(), value_kobo: value ? toKobo(Number(value)) : null,
+      }).select("id").single();
+      if (e || !job) throw new Error(friendly(e?.message ?? "The job wasn't saved."));
+      const jobId = (job as { id: string }).id;
+      const items = (DEFAULT_CHECKLISTS[type] ?? []).map((label, i) => ({
+        company_id: member!.companyId, job_id: jobId, label, position: i,
+      }));
+      if (items.length) await supabase.from("job_checklist_items").insert(items);
+      toast("Job booked");
+      router.replace(`/jobs/${jobId}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  }
+
+  if (state.data && clients.length === 0) {
+    return (
+      <Screen>
+        <EmptyState
+          icon={{ ios: "person.crop.circle.badge.plus", android: "person_add", web: "person_add" }}
+          title="Add a client first"
+          text="Jobs are booked for a client. Add one, then come back to book."
+          action={{ label: "Add a client", onPress: () => router.replace("/clients/new") }}
+        />
+      </Screen>
+    );
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={["top"]}>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <View style={st.head}>
-          <Text onPress={() => router.back()} style={st.back}>←</Text>
-          <Text style={st.title}>New job</Text>
-        </View>
-        {clients.length === 0 ? (
-          <Card><Text style={{ color: c.muted }}>Add a client first.</Text></Card>
-        ) : (
-          <Card style={{ padding: 18 }}>
-            <Text style={st.lbl}>Client</Text>
-            <View style={st.chips}>
-              {clients.map((cl) => (
-                <Text key={cl.id} onPress={() => { setClientId(cl.id); setSiteId(""); }}
-                  style={[st.chip, clientId === cl.id ? { backgroundColor: c.primary, color: c.white } : { color: c.muted }]}>
-                  {cl.name}
-                </Text>
-              ))}
-            </View>
-            {sites.length > 0 && (
-              <>
-                <Text style={st.lbl}>Site</Text>
-                <View style={st.chips}>
-                  {sites.map((s) => (
-                    <Text key={s.id} onPress={() => setSiteId(s.id)}
-                      style={[st.chip, siteId === s.id ? { backgroundColor: c.primary, color: c.white } : { color: c.muted }]}>
-                      {s.label}
-                    </Text>
-                  ))}
-                </View>
-              </>
-            )}
-            <Text style={st.lbl}>Type</Text>
-            <View style={st.chips}>
-              {TYPES.map((t) => (
-                <Text key={t.v} onPress={() => setType(t.v)}
-                  style={[st.chip, type === t.v ? { backgroundColor: c.primary, color: c.white } : { color: c.muted }]}>
-                  {t.l}
-                </Text>
-              ))}
-            </View>
-            <Text style={st.lbl}>When</Text>
-            <Pressable onPress={() => setShowPicker(true)} style={st.dateBtn}>
-              <Text style={{ fontSize: 16, color: c.ink }}>
-                {when.toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-              </Text>
-            </Pressable>
-            {showPicker && (
-              <DateTimePicker
-                value={when}
-                mode="datetime"
-                onChange={(_e, d) => { setShowPicker(Platform.OS === "ios"); if (d) setWhen(d); }}
+    <Screen footer={<Button title="Book job" loading={saving} disabled={!state.data} onPress={save} />}>
+      <DataState state={state} rows={4}>
+        {() => (
+          <>
+            <FormSection title="Who and where">
+              <SearchSelect
+                label="Client"
+                items={clients.map((x) => ({ id: x.id, label: x.name, detail: x.client_sites.map((s) => s.label).join(", ") || undefined }))}
+                value={clientId}
+                onChange={setClientId}
+                emptyText="No clients yet."
+                placeholder="Search clients"
               />
-            )}
-            <Field label="Value (₦)" value={naira} onChangeText={setNaira} placeholder="55000" keyboardType="number-pad" />
-            {error ? <Text style={st.err}>{error}</Text> : null}
-            <Btn title="Book job" onPress={save} loading={loading} />
-          </Card>
+              {sites.length > 1 ? (
+                <ChoiceChips label="Site" options={sites.map((s) => ({ value: s.id, label: s.label }))} value={siteId} onChange={setSiteId} />
+              ) : sites.length === 1 ? (
+                <Text style={st.note}>Site: {sites[0].label}</Text>
+              ) : clientId ? (
+                <Text style={st.note}>This client has no saved site. You can add the address on the client's page.</Text>
+              ) : null}
+            </FormSection>
+
+            <FormSection title="What and when">
+              <ChoiceChips label="Type of clean" options={[...JOB_TYPES]} value={type} onChange={setType} />
+              <DateTimeField value={when} onChange={setWhen} />
+              <TextField
+                label="Price (₦)"
+                value={naira}
+                onChangeText={setNaira}
+                placeholder="e.g. 55000"
+                keyboardType="number-pad"
+                hint="Optional. Leave empty to price it later."
+                error={valueError}
+              />
+            </FormSection>
+
+            {error ? <Text style={st.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+          </>
         )}
-      </ScrollView>
-    </SafeAreaView>
+      </DataState>
+    </Screen>
+  );
+}
+
+/**
+ * Date and time. iOS: compact native pickers. Android: tap to open the
+ * system date dialog, then the time dialog.
+ */
+function DateTimeField({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
+  const label = value.toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+  if (Platform.OS === "ios") {
+    return (
+      <View style={st.field}>
+        <Text style={st.label}>Date and time</Text>
+        <View style={st.iosRow}>
+          <DateTimePicker value={value} mode="date" display="compact" onChange={(_e, d) => d && onChange(d)} accentColor={c.primary} />
+          <DateTimePicker value={value} mode="time" display="compact" minuteInterval={15} onChange={(_e, d) => d && onChange(d)} accentColor={c.primary} />
+        </View>
+      </View>
+    );
+  }
+
+  function openAndroid() {
+    DateTimePickerAndroid.open({
+      value,
+      mode: "date",
+      onChange: (e, d) => {
+        if (e.type !== "set" || !d) return;
+        DateTimePickerAndroid.open({
+          value: d,
+          mode: "time",
+          is24Hour: true,
+          onChange: (e2, t) => { if (e2.type === "set" && t) onChange(t); },
+        });
+      },
+    });
+  }
+
+  return (
+    <View style={st.field}>
+      <Text style={st.label}>Date and time</Text>
+      <Pressable onPress={openAndroid} accessibilityRole="button" accessibilityLabel={`Date and time, ${label}. Change`} style={st.androidBtn}>
+        <Text style={st.androidText}>{label}</Text>
+        <Text style={st.change}>Change</Text>
+      </Pressable>
+    </View>
   );
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
-  back: { fontSize: 24, color: c.ink, width: 30 },
-  title: { fontSize: 18, fontWeight: "800", color: c.ink },
-  lbl: { fontSize: 13, fontWeight: "600", color: c.ink, marginBottom: 6, marginTop: 4 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 6 },
-  chip: { borderWidth: 1.5, borderColor: c.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, fontSize: 13, fontWeight: "600", overflow: "hidden" },
-  dateBtn: { borderWidth: 1, borderColor: c.line, borderRadius: 12, padding: 13, marginBottom: 12, backgroundColor: c.white },
-  err: { color: c.danger, fontSize: 13, marginBottom: 8 },
+  note: { fontSize: 14, color: c.muted, marginTop: -4, marginBottom: 4 },
+  error: { fontSize: 15, color: c.danger, fontWeight: "600", marginBottom: 12 },
+  field: { marginBottom: 16 },
+  label: { fontSize: 13, fontWeight: "600", color: c.ink, marginBottom: 6 },
+  iosRow: { flexDirection: "row", gap: 8, alignItems: "center", marginLeft: -10 },
+  androidBtn: {
+    minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 12, paddingHorizontal: 14,
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: c.white,
+  },
+  androidText: { fontSize: 16, color: c.ink },
+  change: { fontSize: 15, fontWeight: "700", color: c.primary },
 });
