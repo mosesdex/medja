@@ -502,7 +502,7 @@ const k = StyleSheet.create({
   optText: { fontSize: 16, fontWeight: "600", color: c.ink },
   optDetail: { fontSize: 13, color: c.muted, marginTop: 1 },
 
-  check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
+  check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, paddingVertical: 6 },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: "#94A3B8", alignItems: "center", justifyContent: "center", backgroundColor: c.white },
   boxOn: { backgroundColor: c.accent, borderColor: c.accent },
   checkText: { flex: 1, fontSize: 16, color: c.ink },

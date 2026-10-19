@@ -46,7 +46,7 @@ export default function CleanerJobs() {
     list.map((j, idx) => {
       const d = new Date(j.scheduled_at);
       const time = d.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" });
-      const day = d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+      const day = d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" });
       return (
         <GroupRow
           key={j.id}
