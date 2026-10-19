@@ -10,7 +10,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { SymbolView } from "expo-symbols";
-import { c, badgeStyle, badgeLabel } from "@/lib/theme";
+import { c, badgeStyle, labelFor } from "@/lib/theme";
 import { formatNaira } from "@/lib/money";
 
 export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
@@ -63,7 +63,7 @@ export function Field(props: TextInputProps & { label?: string }) {
 
 export function Badge({ value }: { value: string }) {
   const st = badgeStyle[value] ?? { bg: c.mutedBg, fg: c.muted };
-  const label = badgeLabel[value] ?? value.charAt(0).toUpperCase() + value.slice(1);
+  const label = labelFor(value);
   return (
     <View style={[s.badge, { backgroundColor: st.bg }]}>
       <Text style={[s.badgeText, { color: st.fg }]}>{label}</Text>
@@ -182,7 +182,7 @@ export function GroupRow({
 /** Status as coloured text (job, invoice, quote, vetting). */
 export function StatusText({ value }: { value: string }) {
   const tone = badgeStyle[value] ?? { bg: c.mutedBg, fg: c.muted };
-  const label = badgeLabel[value] ?? value.charAt(0).toUpperCase() + value.slice(1);
+  const label = labelFor(value);
   return <Text style={[s.status, { color: tone.fg }]}>{label}</Text>;
 }
 
@@ -229,3 +229,7 @@ const s = StyleSheet.create({
   rowLast: { borderBottomWidth: 1, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   status: { fontSize: 12, fontWeight: "700" },
 });
+
+// Design-system kit (docs/design/medja-design-system.md).
+export * from "./kit";
+export * from "./feedback";

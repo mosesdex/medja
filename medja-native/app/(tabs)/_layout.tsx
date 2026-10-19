@@ -58,9 +58,6 @@ export default function TabsLayout() {
           tabBarIcon: tabIcon({ ios: "ellipsis.circle.fill", android: "more_horiz", web: "more_horiz" }),
         }}
       />
-      {/* Reached from More; kept in the tab group so the bar stays visible. */}
-      <Tabs.Screen name="staff" options={{ title: "Staff", href: null }} />
-      <Tabs.Screen name="clients" options={{ title: "Clients", href: null }} />
     </Tabs>
   );
 }
