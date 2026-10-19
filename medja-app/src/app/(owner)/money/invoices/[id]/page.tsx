@@ -105,7 +105,7 @@ export default async function InvoiceDetailPage({
         {inv.status !== "paid" && <MarkPaidButton invoiceId={inv.id} />}
       </div>
       <p className="mt-3 text-center text-xs text-muted">
-        Paystack link accepts card, bank transfer and USSD; the webhook marks the
+        Clients can pay by card, bank transfer or USSD. Online payments mark the
         invoice paid automatically.
       </p>
     </div>

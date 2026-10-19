@@ -55,7 +55,7 @@ export default async function OverduePage() {
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState title="Nothing outstanding 🎉" hint="Every invoice is paid." />
+        <EmptyState title="Nothing outstanding" hint="Every invoice is paid." />
       ) : (
         <div className="flex flex-col gap-4">
           {ORDER.filter((b) => rows.some((r) => r.bucket === b)).map((bucket) => (

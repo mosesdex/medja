@@ -68,10 +68,6 @@ export default function NewStaffPage() {
         </div>
 
         <button type="submit" className="btn-primary w-full">Save staff</button>
-        <p className="text-xs text-muted">
-          NIN and guarantor ID document uploads (to private storage) are wired for
-          when you connect Supabase Storage.
-        </p>
       </form>
     </div>
   );

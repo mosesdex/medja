@@ -78,10 +78,6 @@ export default async function CleanerJobPage({
       <div className="mt-3 flex gap-2">
         <CompleteButton jobId={id} />
       </div>
-      <p className="mt-3 text-center text-xs text-muted">
-        Photo capture uploads to Supabase Storage once connected. Check-in time and
-        GPS are recorded on the job card.
-      </p>
     </div>
   );
 }

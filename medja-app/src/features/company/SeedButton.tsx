@@ -13,7 +13,7 @@ export function SeedButton() {
         onClick={() =>
           start(async () => {
             const r = await seedDemoData();
-            setMsg(r.skipped ? "You already have data — skipped." : "Sample data loaded ✓");
+            setMsg(r.skipped ? "You already have data, so nothing was added." : "Sample data loaded.");
           })
         }
         disabled={pending}
@@ -21,7 +21,7 @@ export function SeedButton() {
       >
         {pending ? "Loading…" : "Load sample data"}
       </button>
-      {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
+      {msg && <p role="status" className="mt-2 text-sm text-muted">{msg}</p>}
     </div>
   );
 }

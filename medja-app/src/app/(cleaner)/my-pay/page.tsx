@@ -30,7 +30,7 @@ export default async function MyPayPage() {
         <StatTile label={`Rate (${basis.replace("_", " ")})`} value={formatNaira(rate)} tone="green" />
       </div>
       <p className="mt-4 text-sm text-muted">
-        Full payroll runs (per-job / daily / monthly) arrive in Phase 4.
+        Your manager runs payroll and records each payment.
       </p>
     </div>
   );

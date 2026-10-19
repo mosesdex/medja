@@ -52,11 +52,11 @@ export default async function DashboardPage() {
 
       {s.overdueCount > 0 && (
         <Link
-          href="/money"
-          className="card mb-4 flex items-center gap-3 border-amber/40 bg-amber-soft p-3"
+          href="/money/overdue"
+          className="card mb-4 flex min-h-[48px] items-center gap-3 border-amber/40 bg-amber-soft p-3 hover:opacity-90"
         >
           <span className="text-sm font-semibold text-amber">
-            {s.overdueCount} invoice{s.overdueCount > 1 ? "s" : ""} overdue — tap to review
+            {s.overdueCount} invoice{s.overdueCount > 1 ? "s" : ""} overdue. Review and send reminders
           </span>
         </Link>
       )}
@@ -83,11 +83,11 @@ export default async function DashboardPage() {
 
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-display text-base font-semibold">Today&apos;s jobs</h2>
-        <Link href="/jobs" className="text-sm font-semibold text-primary">Calendar</Link>
+        <Link href="/jobs" className="text-sm font-semibold text-primary hover:underline">All jobs</Link>
       </div>
 
       {!s.jobsToday.length ? (
-        <EmptyState title="No jobs today" hint="Book a job to see it here." />
+        <EmptyState title="No jobs today" hint="Jobs booked for today show here." action={{ href: "/jobs/new", label: "Book a job" }} />
       ) : (
         <div className="flex flex-col gap-2">
           {s.jobsToday.map((j) => (

@@ -56,8 +56,8 @@ export default async function ContractsPage() {
         </>
       )}
       <p className="mt-4 text-xs text-muted">
-        A daily cron generates jobs 14 days ahead and raises monthly invoices on
-        each contract&apos;s billing day.
+        Medja books contract jobs 14 days ahead and raises each monthly invoice
+        on the contract&apos;s billing day.
       </p>
     </div>
   );
