@@ -38,7 +38,7 @@ export async function checkEvent(
   if (error) throw new Error("Couldn't save that. Check your connection and try again.");
 
   if (type === "check_in") {
-    const { error: e } = await supabase.from("jobs").update({ status: "in_progress" }).eq("id", jobId);
+    const { error: e } = await supabase.rpc("cleaner_set_job_status", { p_job: jobId, p_status: "in_progress" });
     if (e) throw new Error("Checked in, but the job status didn't update. Try again.");
   }
   revalidatePath(`/my-jobs/${jobId}`);
@@ -47,7 +47,8 @@ export async function checkEvent(
 
 export async function completeJob(jobId: string) {
   const supabase = await createServerClient();
-  const { error } = await supabase.from("jobs").update({ status: "done" }).eq("id", jobId);
+  // Cleaners can't write the jobs table directly; this RPC only moves status forward.
+  const { error } = await supabase.rpc("cleaner_set_job_status", { p_job: jobId, p_status: "done" });
   if (error) throw new Error("Couldn't finish the job. Check your connection and try again.");
   revalidatePath(`/my-jobs/${jobId}`);
   revalidatePath("/my-jobs");

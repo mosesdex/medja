@@ -1,19 +1,24 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 
 /**
  * Screen data loading: runs `fn` whenever the screen gains focus, and exposes
  * the states every screen needs (first load, error, pull-to-refresh).
  * `fn` should throw on failure; wrap Supabase responses in `must()`.
+ * Pass `ready = false` while something `fn` depends on (e.g. the signed-in
+ * member's role) is still loading; it runs as soon as `ready` turns true.
  */
-export function useLoad<T>(fn: () => Promise<T>) {
+export function useLoad<T>(fn: () => Promise<T>, ready = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
 
   const run = useCallback(async () => {
+    if (!readyRef.current) return;
     try {
       const result = await fnRef.current();
       setData(result);
@@ -24,6 +29,13 @@ export function useLoad<T>(fn: () => Promise<T>) {
   }, []);
 
   useFocusEffect(useCallback(() => { run(); }, [run]));
+
+  // Focus already ran (and skipped) while not ready: load once it becomes ready.
+  const wasReady = useRef(ready);
+  useEffect(() => {
+    if (ready && !wasReady.current) run();
+    wasReady.current = ready;
+  }, [ready, run]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);

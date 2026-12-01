@@ -39,9 +39,9 @@ export default async function MyJobsPage() {
   const member = await getMember();
   const supabase = await createServerClient();
 
-  // RLS (jobs_select_assigned) already limits jobs to those assigned to this user.
+  // my_jobs is the cleaner's own assigned jobs, without prices (migration 0026).
   const { data: jobs, error } = await supabase
-    .from("jobs")
+    .from("my_jobs")
     .select("id, type, status, scheduled_at, clients(name), client_sites(label)")
     .order("scheduled_at");
   if (error) throw new Error("Couldn't load your jobs. Check your connection and try again.");

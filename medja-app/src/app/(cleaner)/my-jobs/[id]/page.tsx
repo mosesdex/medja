@@ -15,8 +15,9 @@ export default async function CleanerJobPage({
   const member = await getMember();
   const supabase = await createServerClient();
 
+  // Cleaners can't read the jobs table; my_jobs has only their own, no prices.
   const { data: job } = await supabase
-    .from("jobs")
+    .from("my_jobs")
     .select("id, type, status, scheduled_at, clients(name), client_sites(label, address, access_note)")
     .eq("id", id)
     .maybeSingle();

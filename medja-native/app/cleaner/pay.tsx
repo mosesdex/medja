@@ -17,17 +17,18 @@ export default function CleanerPay() {
       "your pay details",
     ) as { id: string; pay_kobo: number | null; pay_basis: string | null } | null;
     if (!s) return { staff: null, monthDone: 0, allDone: 0, assigned: 0 };
+    // my_jobs: one row per job assigned to this cleaner (cleaners can't read jobs).
     const a = (must(
-      await supabase.from("job_assignments").select("jobs(status, scheduled_at)").eq("staff_id", s.id),
+      await supabase.from("my_jobs").select("status, scheduled_at"),
       "your jobs",
-    ) ?? []) as unknown as { jobs: { status: string; scheduled_at: string } | null }[];
+    ) ?? []) as { status: string; scheduled_at: string }[];
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
-    const done = a.filter((x) => x.jobs && FINISHED.includes(x.jobs.status));
+    const done = a.filter((x) => FINISHED.includes(x.status));
     return {
       staff: s,
-      monthDone: done.filter((x) => new Date(x.jobs!.scheduled_at) >= monthStart).length,
+      monthDone: done.filter((x) => new Date(x.scheduled_at) >= monthStart).length,
       allDone: done.length,
       assigned: a.length,
     };

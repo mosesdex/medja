@@ -37,7 +37,7 @@ async function currentFix(): Promise<{ lat: number | null; lng: number | null; l
 
 export default function JobDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { member, session } = useAuth();
+  const { member, session, loading: authLoading } = useAuth();
   const toast = useToast();
   const isCleaner = member?.role === "cleaner";
   const [busy, setBusy] = useState<null | "checkin" | "complete" | "before" | "after">(null);
@@ -45,10 +45,16 @@ export default function JobDetail() {
 
   const state = useLoad(async () => {
     const [j, it, me] = await Promise.all([
-      supabase
-        .from("jobs")
-        .select("id, type, status, scheduled_at, value_kobo, notes, clients(name, phone), client_sites(label, address, access_note)")
-        .eq("id", id).maybeSingle(),
+      // Cleaners can't read the jobs table (or prices); my_jobs is their own jobs.
+      isCleaner
+        ? supabase
+            .from("my_jobs")
+            .select("id, type, status, scheduled_at, notes, clients(name, phone), client_sites(label, address, access_note)")
+            .eq("id", id).maybeSingle()
+        : supabase
+            .from("jobs")
+            .select("id, type, status, scheduled_at, value_kobo, notes, clients(name, phone), client_sites(label, address, access_note)")
+            .eq("id", id).maybeSingle(),
       supabase.from("job_checklist_items").select("id, label, done").eq("job_id", id).order("position"),
       session
         ? supabase.from("staff_profiles").select("id").eq("user_id", session.user.id).maybeSingle()
@@ -58,7 +64,14 @@ export default function JobDetail() {
     if (!job) throw new Error("This job was deleted or you don't have access to it.");
     setItems((must(it, "the checklist") as Item[]) ?? []);
     return { job, staffId: (me.data as { id: string } | null)?.id ?? null };
-  });
+  }, !authLoading); // the query depends on the role, so wait until it's known (cold deep link)
+
+  // Cleaners can't write the jobs table; their RPC only moves status forward.
+  function setStatus(status: "in_progress" | "done") {
+    return isCleaner
+      ? supabase.rpc("cleaner_set_job_status", { p_job: id, p_status: status })
+      : supabase.from("jobs").update({ status }).eq("id", id);
+  }
 
   async function logEvent(type: "check_in" | "check_out", staffId: string | null) {
     const fix = await currentFix();
@@ -73,7 +86,7 @@ export default function JobDetail() {
     setBusy("checkin");
     try {
       const located = await logEvent("check_in", staffId);
-      const { error } = await supabase.from("jobs").update({ status: "in_progress" }).eq("id", id);
+      const { error } = await setStatus("in_progress");
       if (error) throw new Error(friendly(error.message));
       toast(located ? "Checked in at site" : "Checked in (location was off)");
       await state.reload();
@@ -98,7 +111,7 @@ export default function JobDetail() {
     try {
       // Records when the team left, so attendance shows hours worked.
       if (job.status === "in_progress") await logEvent("check_out", staffId);
-      const { error } = await supabase.from("jobs").update({ status: "done" }).eq("id", id);
+      const { error } = await setStatus("done");
       if (error) throw new Error(friendly(error.message));
       toast("Job completed");
       await state.reload();

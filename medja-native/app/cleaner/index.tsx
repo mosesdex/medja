@@ -22,10 +22,10 @@ export default function CleanerJobs() {
   const state = useLoad(async () => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
-    // RLS (jobs_select_assigned) limits this to jobs assigned to this cleaner.
+    // my_jobs is this cleaner's assigned jobs, without prices (migration 0026).
     const jobs = (must(
       await supabase
-        .from("jobs")
+        .from("my_jobs")
         .select("id, scheduled_at, type, status, clients(name), client_sites(label, address)")
         .gte("scheduled_at", new Date(start.getTime() - 7 * 86400000).toISOString())
         .order("scheduled_at"),
