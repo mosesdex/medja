@@ -7,6 +7,7 @@
 -- Sign in locally with the 6-digit code flow (codes print in the dev log):
 --   owner@medja.test    — owner view (dashboard, jobs, money, staff, clients)
 --   cleaner@medja.test  — cleaner view (My Jobs / My Pay), linked to Chidinma
+--   More test accounts (every role and scenario) are listed at the end of this file.
 -- All money is in kobo (₦1 = 100 kobo).
 
 do $$
@@ -281,4 +282,79 @@ begin
   where id = v_run;
 
   raise notice 'Demo data loaded for Sparkle Lagos Cleaning (company %).', v_company;
+end $$;
+
+-- Test accounts for every role and scenario --------------------------------
+-- Separate block so it also runs when the demo company already has data.
+-- Safe to re-run: every insert checks first. Sign in with the 6-digit code
+-- flow; in development the code prints in the web server's log.
+--
+--   owner@medja.test       Owner of Sparkle Lagos Cleaning: everything.
+--   supervisor@medja.test  Supervisor: jobs, staff, clients, money; no Settings.
+--   accountant@medja.test  Accountant: same owner screens, for the books.
+--   cleaner@medja.test     Cleaner, linked to Chidinma Okafor: My jobs / My pay.
+--   cleaner2@medja.test    Cleaner, linked to Blessing Adeyemi: a second
+--                          cleaner, to check each only sees their own jobs.
+--   newowner@medja.test    Signed up but no company yet: lands on onboarding.
+--   rival@medja.test       Owner of a separate company (Rival Cleaners) with
+--                          one client and job: checks companies never see
+--                          each other's data.
+do $$
+declare
+  v_sparkle uuid;
+  v_rival   uuid;
+  v_user    uuid;
+  v_client  uuid;
+begin
+  select m.company_id into v_sparkle
+  from members m join app_users u on u.id = m.user_id
+  where u.email = 'owner@medja.test';
+  if v_sparkle is null then
+    raise notice 'Test accounts skipped: demo company not found.';
+    return;
+  end if;
+
+  insert into app_users (email) values
+    ('supervisor@medja.test'), ('accountant@medja.test'), ('cleaner2@medja.test'),
+    ('newowner@medja.test'), ('rival@medja.test')
+  on conflict (email) do nothing;
+
+  -- Supervisor and accountant in the demo company.
+  select id into v_user from app_users where email = 'supervisor@medja.test';
+  insert into members (user_id, company_id, role, name)
+  select v_user, v_sparkle, 'supervisor', 'Tunde Bakare'
+  where not exists (select 1 from members where user_id = v_user);
+
+  select id into v_user from app_users where email = 'accountant@medja.test';
+  insert into members (user_id, company_id, role, name)
+  select v_user, v_sparkle, 'accountant', 'Ngozi Eze'
+  where not exists (select 1 from members where user_id = v_user);
+
+  -- Second cleaner, linked to Blessing Adeyemi's staff profile.
+  select id into v_user from app_users where email = 'cleaner2@medja.test';
+  insert into members (user_id, company_id, role, name)
+  select v_user, v_sparkle, 'cleaner', 'Blessing Adeyemi'
+  where not exists (select 1 from members where user_id = v_user);
+  update staff_profiles set user_id = v_user
+  where company_id = v_sparkle and name = 'Blessing Adeyemi' and user_id is null;
+
+  -- newowner@medja.test gets no membership on purpose (onboarding).
+
+  -- A second, separate company for the data-isolation check.
+  select id into v_user from app_users where email = 'rival@medja.test';
+  select company_id into v_rival from members where user_id = v_user;
+  if v_rival is null then
+    insert into companies (name, city, service_types)
+    values ('Rival Cleaners', 'Abuja', '{residential}')
+    returning id into v_rival;
+    insert into members (user_id, company_id, role, name)
+    values (v_user, v_rival, 'owner', 'Emeka Obi');
+    insert into clients (company_id, name, phone, kind)
+    values (v_rival, 'Rival Client (Abuja)', '08000000002', 'residential')
+    returning id into v_client;
+    insert into jobs (company_id, client_id, type, status, scheduled_at, value_kobo)
+    values (v_rival, v_client, 'residential', 'booked', now() + interval '1 day', 3000000);
+  end if;
+
+  raise notice 'Test accounts ready.';
 end $$;
