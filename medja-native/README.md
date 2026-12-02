@@ -1,30 +1,47 @@
 # Medja — native app (React Native / Expo)
 
-Native iOS + Android app for Medja, sharing the same Supabase backend as the web
-app (`../medja-app`). Built with Expo + expo-router + supabase-js.
+Native iOS + Android app for Medja, sharing the same backend as the web app
+(`../medja-app`): self-hosted Supabase (Postgres + API) plus the web app's
+sign-in API. Built with Expo SDK 57 + expo-router + supabase-js.
 
 ## What's here
 
-- **Auth:** email + 6-digit OTP (`supabase.auth.signInWithOtp` / `verifyOtp`) — no
-  deep-link needed on mobile. Session persisted in AsyncStorage.
-- **Screens:** login, onboarding, tabs (Home / Jobs / Money / Staff / Clients),
-  job detail (checklist + WhatsApp), invoice detail (WhatsApp + mark paid).
-- **Shared logic** ported from the web app under `src/lib` and `src/features`
-  (money, aging, churn, rollup, recurrence, attendance, payroll, plans, vetting,
-  geo, whatsapp, schedule) — pure TypeScript, identical behaviour.
-- **Backend:** the same Supabase project + 18 migrations. No backend changes.
+- **Sign-in:** email + 6-digit code through the web app's own API
+  (`EXPO_PUBLIC_API_URL` → `/api/auth/request-code`, `/api/auth/verify-code`);
+  the returned token is kept in AsyncStorage and sent to the database API.
+  Not Supabase Auth.
+- **Owner/supervisor:** tabs Home · Jobs · Money · More (staff, clients, quotes,
+  receivables, reports); forms open as sheets (new job/client/staff/invoice/quote).
+- **Cleaner:** My jobs · My pay · Profile; check in (GPS), checklist, photos,
+  finish and check out. Cleaners read only their own jobs, without prices
+  (`my_jobs` view, migration 0026).
+- **Shared logic** under `src/lib` and `src/features` mirrors the web app
+  (money, invoice balance, aging, payroll, schedule, …). `balance.ts` must stay
+  identical to the web copy (a web test enforces it).
+- **UI kit:** `src/components/kit.tsx`, `ui.tsx`, `feedback.tsx`; tokens in
+  `src/lib/theme.ts`. Follows `docs/design/medja-design-system.md`.
 
 ## Run locally
+
+Start the web app and local database first (see `../medja-app/README.md`), then:
 
 ```bash
 cd medja-native
 npm install
-cp .env.example .env      # add EXPO_PUBLIC_SUPABASE_URL + EXPO_PUBLIC_SUPABASE_ANON_KEY
-npx expo start            # press i (iOS sim) / a (Android) / scan QR (Expo Go)
+cp .env.example .env      # values already point at the local stack + web app
+npx expo start --port 8084 --clear   # press i for the iOS simulator
 ```
 
-`.env` already points at the Medja Supabase project (restore it first — it is
-free-tier paused). Auth OTP needs email delivery enabled in Supabase.
+Runs in **Expo Go** (SDK 57). On a fresh simulator Expo downloads Expo Go; if
+that stalls, install the cached copy:
+`xcrun simctl install booted ~/.expo/ios-simulator-app-cache/Expo-Go-57.*.tar.app`
+then open `exp://127.0.0.1:8084`. Sign in with a test account such as
+`owner@medja.test` or `cleaner@medja.test`; the code prints in the web app's
+terminal (`[dexmail:dev]`).
+
+A real phone can't reach `localhost`: for testers, point the two URLs in `.env`
+at a reachable server (the planned AWS server). TestFlight is on hold until that
+server exists.
 
 ## Build & ship (EAS — the "push to TestFlight via API" path)
 
@@ -56,11 +73,7 @@ Submit to stores **via API** (fills `submit.production` in `eas.json`):
 
 `secrets/` is gitignored — never commit keys.
 
-## Not done here (would need your accounts / credentials)
+## Still to do
 
-- Apple Developer Program + App Store Connect app record.
-- Google Play Console + app record.
-- Code signing (EAS manages certs once you `eas login` + confirm).
-- Full feature parity with web (more screens: staff/job creation, GPS check-in,
-  photo capture, receivables, reports). Core loop is in; the rest ports the same
-  way.
+- AWS server for the backend (blocked on the domain), then TestFlight / Play.
+- Android and dark mode are untested; larger text sizes only partly checked.

@@ -10,64 +10,65 @@ Built across four phases — see [`docs/superpowers/plans/2026-07-12-medja-imple
 | Phase | Area | Highlights |
 |---|---|---|
 | 0 | Foundation | Multi-tenant RLS schema, Supabase clients, kobo money helpers |
-| 1 | Operate | Magic-link auth, company onboarding, clients CRM, jobs + calendar, digital job cards with checklists, quotes, naira/VAT invoices, WhatsApp share, owner dashboard |
+| 1 | Operate | Email-code sign-in, company onboarding, clients CRM, jobs + calendar, digital job cards with checklists, quotes, naira/VAT invoices, WhatsApp share, owner dashboard |
 | 2 | Field | Staff vetting (NIN/guarantor), dispatch, cleaner app, GPS check-in, photo capture (client-compressed), verified-cleaner share |
 | 3 | Money | Paystack links (card/transfer/USSD), signed webhook, cash logging, recurring contracts (job + invoice crons), reminders, expenses |
 | 4 | Scale | Payroll runs, reports, public booking link, ratings, plan/billing, WhatsApp Business API, offline service worker |
 
 ## Local setup
 
-### Option A — fully local database (recommended for development)
-
-Runs a complete local Supabase stack (Postgres + Auth + Storage) on your machine.
-**Requires Docker** (Docker Desktop or `colima start`).
-
-```bash
-cd medja-app
-npm install
-npm run dev:local     # starts local Supabase, applies all migrations, wires .env.local, runs the app
-```
-
-Then open http://localhost:3000. Sign-in magic-link emails are caught locally by
-**Inbucket at http://localhost:54324** (no real email needed). The local database
-Studio is at http://localhost:54323. All 16 migrations — including the rating RPC —
-apply automatically, so every feature works locally.
-
-To stop the local stack: `supabase stop`.
-
-### Option B — point at a hosted Supabase project
+Runs a complete local Supabase stack (Postgres + API + Storage) on your machine,
+with demo data and test accounts. **Requires Docker** (Docker Desktop, or
+`brew install colima docker && colima start`) and Node 20+.
 
 ```bash
 cd medja-app
 npm install
-cp .env.local.example .env.local   # fill in your project's URL + keys
-npm run dev
+npm run dev:local     # starts local Supabase, applies migrations + seed, writes .env.local, runs the app
 ```
+
+Then open http://localhost:3000 and sign in with a test account, e.g.
+`owner@medja.test`. Sign-in is a 6-digit email code; locally no email is sent:
+the code is printed in the terminal running the app, on a line starting
+`[dexmail:dev]`. Every test account (owner, supervisor, accountant, two cleaners,
+a new sign-up with no company, and a second company) is listed at the end of
+[`supabase/seed.sql`](supabase/seed.sql).
+
+Local ports (set in `supabase/config.toml`): API **55421**, database **55422**,
+Studio **http://127.0.0.1:55423**. Stop the stack with `npx -y supabase@2 stop`.
+To wipe and reload the demo data: `npx -y supabase@2 db reset`.
+
+If you prefer to manage `.env.local` yourself: `cp .env.local.example .env.local`
+(its values already work with the local stack), start the stack with
+`npx -y supabase@2 start`, then `npm run dev`.
 
 ### Environment (`.env.local`)
 
-```
-NEXT_PUBLIC_SUPABASE_URL=...          # from your Supabase project
-NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-SUPABASE_SERVICE_ROLE_KEY=...         # server-only (webhooks, cron)
-PAYSTACK_SECRET_KEY=sk_test_...       # Phase 3+
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_test_...
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-CRON_SECRET=...                       # protects /api/cron/* (optional locally)
-```
+See [`.env.local.example`](.env.local.example) for every setting and what it is
+for. Locally none of them are secret. In production `AUTH_JWT_SECRET`,
+`SUPABASE_SERVICE_ROLE_KEY`, `DEXMAIL_API_KEY` and the Paystack secret must be
+real, private values, and `AUTH_JWT_SECRET` must equal the database API's JWT
+secret.
+
+## Sign-in (our own, not Supabase Auth)
+
+Email + 6-digit code, generated and checked on our server
+([`src/features/auth/otp.ts`](src/features/auth/otp.ts), migrations 0019–0022)
+and sent through DexMail (`src/lib/dexmail.ts`). After the code is verified the
+server signs a JWT (`sub` = `app_users.id`, `role` = `authenticated`) with
+`AUTH_JWT_SECRET`, so Postgres row-level security and `auth.uid()` keep working.
+The phone app uses the same API routes (`/api/auth/request-code`,
+`/api/auth/verify-code`).
 
 ## Database
 
-Migrations live in [`supabase/migrations/`](supabase/migrations) (0001–0015),
-each with RLS. To apply to a Supabase project:
-
-```bash
-supabase link --project-ref <your-ref>
-supabase db push
-npm run gen:types      # regenerate typed DB schema, restores full type-safety
-```
-
-Enable **Email OTP** auth in the Supabase dashboard. Storage buckets
+Migrations live in [`supabase/migrations/`](supabase/migrations), each with
+row-level security; they run in order on `supabase start` / `db reset`. Notable
+recent ones: 0019–0022 own email-code sign-in, 0023 job events stamped with the
+signed-in staff member, 0024–0025 one rating per finished job via a secret
+per-job link, 0026 cleaners only read their own assigned jobs (no prices or
+money). The plan for running the same stack on our own AWS server is in
+[`docs/medja-aws-handoff.md`](../docs/medja-aws-handoff.md). Storage buckets
 `job-photos` and `staff-docs` are created by migration `0009`.
 
 ## Payments & cron
@@ -79,8 +80,9 @@ Enable **Email OTP** auth in the Supabase dashboard. Storage buckets
 ## Testing & build
 
 ```bash
-npm test          # 30 unit tests (money, invoices, scheduling, vetting, geo, paystack, recurrence, payroll, plans)
-npm run build     # production build (31 routes, type-checked)
+npm test          # unit tests (money, invoice balances, scheduling, vetting, geo, paystack, recurrence, payroll, plans, rating links)
+npm run build     # production build (type-checked)
+npx tsc --noEmit  # type check only
 ```
 
 ## Notes
@@ -89,4 +91,5 @@ npm run build     # production build (31 routes, type-checked)
 - The Supabase client is schema-permissive until `npm run gen:types` runs against
   your linked project (the intended schema is in `src/types/database.ts` and the
   migrations).
-- Deploy target: Vercel. The marketing site + prototypes live in the repo root.
+- Deploy target: our own AWS server (no third-party hosting); see `docs/medja-aws-handoff.md`. The marketing site + prototypes live in the repo root.
+- Design system and UI rules: [`docs/design/medja-design-system.md`](../docs/design/medja-design-system.md). Every screen uses the shared components in `src/components/ui.tsx`.

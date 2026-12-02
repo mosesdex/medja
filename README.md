@@ -17,9 +17,9 @@
 | [Roadmap](docs/roadmap.md) | Phase-by-phase delivery plan |
 | [Mobile prototype](prototype/medja-prototype.html) | Clickable mock of the key screens |
 
-## Stack (planned)
+## Stack
 
-Next.js (TypeScript) PWA · Supabase (Postgres + Auth + Storage + RLS) · Tailwind + shadcn/ui · Paystack · Vercel
+Next.js (TypeScript) web app/PWA · Expo (React Native) phone app · self-hosted Supabase (Postgres + API + Storage + RLS) on our own server · own email-code sign-in via DexMail · Tailwind · Paystack
 
 ## Status
 
@@ -30,7 +30,7 @@ all four phases implemented (auth, clients, jobs, quotes, invoices, staff vettin
 cleaner field app with GPS + photos, Paystack payments, recurring contracts,
 payroll, reports, booking link, billing). See [`medja-app/README.md`](medja-app/README.md)
 to run it and [`docs/superpowers/plans/2026-07-12-medja-implementation.md`](docs/superpowers/plans/2026-07-12-medja-implementation.md)
-for the plan. 30 unit tests pass; production build is clean (31 routes).
+for the plan. The phone app lives in [`medja-native/`](medja-native/). **New to the project? Start with [`docs/HANDOVER.md`](docs/HANDOVER.md).**
 
 ---
 
